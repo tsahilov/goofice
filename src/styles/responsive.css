@@ -1,9 +1,14 @@
-/* Обе шкалы IDS сходятся в 16px на границе mobile/desktop (768px). */
 html {
-  --mobile-font-size-max: 16;
-  --desktop-font-size-min: 16;
+  /* --mobile-font-size-max: 16;
+  --desktop-font-size-min: 16; */
   /* Ширина страницы не меняется при исчезновении полосы прокрутки. */
   scrollbar-gutter: stable;
+}
+
+/* На больших экранах врапперы сохраняют пропорции и положение слева. */
+body {
+  max-width: 1500px;
+  margin-inline: 0 auto;
 }
 
 /* HTML width/height сохраняют пропорции до загрузки картинки.
