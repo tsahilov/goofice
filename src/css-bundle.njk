@@ -1,0 +1,21 @@
+---
+layout: false
+permalink: /bundle.css
+eleventyExcludeFromCollections: true
+---
+{% include "src/styles/ids/reset.css" %}
+{# Пути в settings.css рассчитаны на styles/ids, а bundle.css лежит в корне. #}
+{% set settings %}{% include "src/styles/ids/settings.css" %}{% endset %}
+{% set fontsPath = '/fonts/' | url %}
+{{ settings | replace("../../fonts/", fontsPath) | safe }}
+{% include "src/styles/ids/tokens/palette.css" %}
+{% include "src/styles/ids/tokens/colors.css" %}
+{% include "src/styles/ids/tokens/scales.css" %}
+{% include "src/styles/ids/page-composition/layout.css" %}
+{% include "src/styles/ids/components/ids.css" %}
+{% include "src/styles/responsive.css" %}
+{% include "src/styles/header.css" %}
+{% include "src/styles/home-heroes.css" %}
+{% include "src/styles/community-members.css" %}
+{% include "src/styles/calendar.css" %}
+{% include "src/styles/inline-person.css" %}

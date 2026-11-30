@@ -1,0 +1,38 @@
+{% set weekdays = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'] %}
+<section class="calendar" aria-label="Календарь походов в офис" data-calendar>
+  <div class="calendar-controls">
+    <span>Отмечается:</span>
+    <form class="calendar-member-form" novalidate>
+      <input class="calendar-name" type="text" name="memberName" aria-label="Имя нового участника" aria-describedby="calendar-member-error" placeholder="Вписать своё имя" maxlength="24" autocomplete="off" enterkeyhint="done" required disabled>
+    </form>
+    <div class="calendar-members" role="group" aria-label="Кто отмечается"></div>
+  </div>
+  <p class="calendar-error" id="calendar-member-error" role="alert" hidden></p>
+  <span class="calendar-announcement" role="status" aria-live="polite"></span>
+
+  <div class="ids__space M" aria-hidden="true"></div>
+
+  <div class="calendar-scroll" role="region" aria-label="Две недели, на узком экране можно прокручивать по горизонтали" tabindex="0">
+    <div class="calendar-grid">
+      <div class="calendar-weekdays" aria-hidden="true">
+        {% for weekday in weekdays %}<span>{{ weekday }}</span>{% endfor %}
+      </div>
+      {% for week in range(2) %}
+        <div class="calendar-week" role="group" aria-label="{{ 'Первая' if loop.first else 'Вторая' }} неделя">
+          {% for day in range(7) %}
+            <button class="calendar-day" type="button" aria-label="День календаря загружается" disabled>
+              <time class="calendar-date">—</time>
+              <span class="calendar-attendance"></span>
+            </button>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="ids__space S" aria-hidden="true"></div>
+
+  <p class="calendar-storage-note" role="status" aria-live="polite">Загрузка отметок…</p>
+  <noscript><p>Для отмечалки нужен JavaScript. Включите его в настройках браузера.</p></noscript>
+  <p>У каждого свой уникальный рандомный цвет, если хотите поменять — <a href="#">напишите <span class="inline-person"><img class="inline-person-avatar" src="{{ '/assets/alan-profile.png' | url }}" alt="" width="20" height="20">Алану</span></a>. Чтобы следить за отметками других, <a href="https://t.me/gooffice_updates_bot">подключайте бота в телеграме</a>. Он присылает сводку каждый день в 20:00.</p>
+</section>

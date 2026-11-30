@@ -1,13 +1,10 @@
 {
-  "name": "gooffice",
-  "private": true,
   "scripts": {
-    "test": "node --test tests/project.test.cjs tests/cloud-store.test.mjs tests/visual-effects.test.mjs",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-gooffice-rules --config firebase.emulator.json \"node --test --test-concurrency=1 tests/firestore.emulator.test.mjs\""
+    "prebuild": "node -e \"require('node:fs').rmSync('_site', { recursive: true, force: true })\"",
+    "build": "eleventy",
+    "dev": "eleventy --serve"
   },
-  "devDependencies": {
-    "@firebase/rules-unit-testing": "5.0.0",
-    "firebase": "12.4.0",
-    "firebase-tools": "15.35.0"
+  "dependencies": {
+    "@11ty/eleventy": "^3.0.0"
   }
 }

@@ -1,0 +1,21 @@
+.inline-person {
+  --inline-person-avatar-size: 1.25em;
+  display: inline;
+  position: relative;
+  padding-inline-start: calc(var(--inline-person-avatar-size) + 0.2em);
+  margin-inline-start: 0.2em;
+  white-space: nowrap;
+}
+
+.ids .inline-person .inline-person-avatar {
+  display: block;
+  position: absolute;
+  inset-inline-start: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--inline-person-avatar-size);
+  height: var(--inline-person-avatar-size);
+  border-radius: var(--ids__radius-pill);
+  background: var(--ids__surface);
+  object-fit: cover;
+}

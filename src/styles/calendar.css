@@ -1,0 +1,176 @@
+.calendar {
+  --calendar-overlap: 1em;
+  --calendar-muted: color-mix(in srgb, var(--ids__text) 60%, transparent);
+  --calendar-border: color-mix(in srgb, var(--ids__text) 10%, transparent);
+  width: 100%;
+  min-width: 0;
+}
+
+.calendar-controls,
+.calendar-members {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.7em;
+}
+
+.calendar-member {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ids__text);
+  font-weight: inherit;
+  opacity: 1;
+  -webkit-text-fill-color: currentColor;
+  cursor: pointer;
+  transition: color var(--ids__duration-base) var(--ids__easing-base);
+}
+
+.calendar-member[aria-pressed="true"],
+.calendar-current {
+  color: var(--calendar-current);
+}
+
+.calendar-member:not([aria-pressed="true"]):hover,
+.calendar-member:not([aria-pressed="true"]):focus-visible {
+  color: var(--ids__hover);
+  transition-duration: var(--ids__duration-instant);
+}
+
+.calendar-member-form {
+  margin: 0;
+  max-width: 100%;
+}
+
+.calendar .calendar-error {
+  color: var(--ids__error);
+}
+
+.calendar-name {
+  /* Длина поля «Вписать своё имя». */
+  width: 8.8em;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-bottom: var(--ids__border-width-s) solid var(--calendar-muted);
+  border-radius: 0;
+  background: none;
+  color: var(--ids__text);
+  opacity: 1;
+}
+
+.calendar-name::placeholder {
+  color: var(--calendar-muted);
+  opacity: 1;
+}
+
+.calendar-name:focus,
+.calendar-name:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.calendar-scroll {
+  padding-block: var(--ids__border-width-m);
+}
+
+.calendar-grid {
+  display: grid;
+  gap: var(--ids__gap-s);
+}
+
+.calendar-weekdays,
+.calendar-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.calendar-weekdays {
+  color: var(--calendar-muted);
+  font-style: italic;
+  font-weight: 200;
+}
+
+.calendar-weekdays > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.calendar-week {
+  isolation: isolate;
+}
+
+.calendar-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5em;
+  width: calc(100% + var(--calendar-overlap));
+  min-width: 0;
+  min-height: 8em;
+  padding: 0.7em;
+  border: var(--ids__border-width-s) solid var(--calendar-border);
+  border-radius: var(--ids__radius-m);
+  background: var(--ids__background);
+  color: var(--ids__text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ids__duration-base) var(--ids__easing-base);
+}
+
+.calendar-day:last-child {
+  width: 100%;
+}
+
+.calendar-day:hover,
+.calendar-day:focus-visible {
+  z-index: 1;
+  background: var(--ids__surface);
+  transition-duration: var(--ids__duration-instant);
+}
+
+.calendar-day:disabled {
+  cursor: default;
+}
+
+.calendar-date {
+  font-weight: 600;
+}
+
+.calendar-attendance {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.calendar-date,
+.calendar-attendance {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.calendar-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (width < 768px) {
+  .calendar-scroll {
+    /* Компенсируем боковые поля враппера только у области прокрутки. */
+    margin-inline: calc(var(--ids__density) * -0.6em);
+    padding-inline: calc(var(--ids__density) * 0.6em);
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+
+  .calendar-grid {
+    min-width: 48em;
+  }
+}

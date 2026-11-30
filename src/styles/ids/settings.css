@@ -1,0 +1,74 @@
+/* Fonts */
+@font-face {
+  font-family: "Medeo Sans";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../../fonts/MedeoSansVariable.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Medeo Sans";
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../../fonts/MedeoSansVariable-Italic.woff2") format("woff2");
+}
+
+body {
+  font-family: "Medeo Sans", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-weight: 400;
+  font-size: .9em;
+  line-height: var(--ids__density);
+  letter-spacing: .3px;
+
+  @media (width < 768px) {
+    font-size: 1em;
+  }
+}
+
+:root {
+  --ids__density: 1.33;
+
+  @media (width < 768px) {
+      --ids__density: 1.39;
+  }
+}
+
+i {
+  font-style: italic;
+  font-weight: 200;
+}
+
+
+/* Fluid typography: отдельные диапазоны для телефона и десктопа. */
+html {
+  --mobile-font-size-min: 16;
+  --mobile-font-size-max: 32;
+  --desktop-font-size-min: 11.5;
+  --desktop-font-size-max: 21;
+  --mobile-viewport-min: 320;
+  --mobile-desktop-breakpoint: 768;
+  --desktop-viewport-max: 1500;
+
+  font-size: calc(var(--mobile-font-size-min) * 1px);
+
+  @media screen and (min-width: 320px) {
+    font-size: calc(var(--mobile-font-size-min) * 1px + (var(--mobile-font-size-max) - var(--mobile-font-size-min)) * ((100vw - var(--mobile-viewport-min) * 1px) / (var(--mobile-desktop-breakpoint) - var(--mobile-viewport-min))));
+  }
+
+  @media screen and (min-width: 768px) {
+    font-size: calc(var(--desktop-font-size-min) * 1px + (var(--desktop-font-size-max) - var(--desktop-font-size-min)) * ((100vw - var(--mobile-desktop-breakpoint) * 1px) / (var(--desktop-viewport-max) - var(--mobile-desktop-breakpoint))));
+  }
+
+  @media screen and (min-width: 1500px) {
+    font-size: calc(var(--desktop-font-size-max) * 1px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}

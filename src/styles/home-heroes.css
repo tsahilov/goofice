@@ -1,0 +1,15 @@
+.home-hero > a {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  color: var(--ids__link-another);
+}
+
+.home-hero > a > span {
+  font-weight: 200;
+}
+
+.home-hero img {
+  pointer-events: none;
+  user-select: none;
+}

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>{{ title }} — Вторник в sbere</title>
+  <meta name="description" content="Сообщество дизайнеров, разработчиков и разных творческих ребят.">
+  <link rel="icon" type="image/png" href="{{ '/assets/logo-vtsber.png' | url }}">
+  <link rel="stylesheet" href="{{ '/bundle.css' | url }}">
+</head>
+
+<body>
+  <div class="ids__wrapper XL">
+    {% include 'header.html' %}
+  </div>
+  <div id="page-content">
+    <main class="ids" id="content" tabindex="-1">
+      {{ content | safe }}
+    </main>
+    {% if showFooter %}
+    <div class="ids__wrapper">
+      {% include 'footer.html' %}
+    </div>
+    {% endif %}
+  </div>
+  {% include 'calendar-script.html' %}
+  {% include 'navigation.html' %}
+  <div class="ids__space M" aria-hidden="true"></div>
+</body>
+
+</html>

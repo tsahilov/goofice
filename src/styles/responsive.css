@@ -1,0 +1,25 @@
+/* Обе шкалы IDS сходятся в 16px на границе mobile/desktop (768px). */
+html {
+  --mobile-font-size-max: 16;
+  --desktop-font-size-min: 16;
+  /* Ширина страницы не меняется при исчезновении полосы прокрутки. */
+  scrollbar-gutter: stable;
+}
+
+/* HTML width/height сохраняют пропорции до загрузки картинки.
+   При изменении ширины контейнера высота должна пересчитываться. */
+.ids img {
+  height: auto;
+}
+
+/* Фокус после навигации нужен для клавиатуры, но не для рамки вокруг main. */
+#content:focus {
+  outline: none;
+}
+
+@media (width < 768px) {
+  .ids figure.XS,
+  .ids figure.XXS {
+    width: 100%;
+  }
+}

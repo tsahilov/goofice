@@ -1,0 +1,13 @@
+.community-members {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 3.7em));
+  gap: 1.2em;
+}
+
+.community-members > * {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--ids__radius-pill);
+  background-color: var(--ids__surface);
+  object-fit: cover;
+}

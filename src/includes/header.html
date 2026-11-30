@@ -1,0 +1,18 @@
+<header class="site-header">
+  <div class="ids__space S" aria-hidden="true"></div>
+  <nav class="site-nav ids" aria-label="Основная навигация">
+    <a href="{{ '/community/' | url }}" {% if page.url=='/community/' %} aria-current="page" {% endif %}>Сообщество</a>
+    <a href="{{ '/' | url }}" {% if page.url=='/' %} aria-current="page" {% endif %}>Отмечалка</a>
+  </nav>
+  <div class="ids__space S" aria-hidden="true"></div>
+  <div class="community-intro">
+    <img class="community-logo" src="{{ '/assets/logo-vtsber.png' | url }}" alt="Вторник в sbere" width="50" height="50">
+    <div class="community-description ids">
+      <p><strong>Вторник в Сбере</strong> | Сообщество дизайнеров, разработчиков и разных творческих ребят.</p>
+      <div class="ids__space S" aria-hidden="true"></div>
+      <p>Вместе работаем, <br>шутим, ходим на обед, помогаем друг другу
+        и&nbsp;развлекаемся. Собираемся в&nbsp;офисе сбера, чаще всего — <br>по вторникам. Залетайте в <a
+          href="#">телеграм-чатик</a>, чтобы вместе тусить.</p>
+    </div>
+  </div>
+</header>
