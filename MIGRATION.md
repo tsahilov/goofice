@@ -62,6 +62,9 @@ SDK Firebase загружается только при открытии кал�
 
 Новый frontend подготовлен в ветке `codex/integrate-goofice` проекта community.
 Копия существующего репозитория для выпуска — `.release/goofice`.
+В ней создана ветка `codex/community-ids`; исходная версия сохранена
+в `backup/pre-community-2026-11-30` на коммите
+`c46b2d1ecab3f7c5898301450d237bbaf87b524b`.
 Резервная копия исходников community до интеграции —
 `.release/community-before-integration` (локальная, исключена из Git).
 
@@ -84,3 +87,5 @@ SDK Firebase загружается только при открытии кал�
 Workflow не запускается на push/PR и не публикует ветки разработки. Настройки
 Pages через доступный GitHub-коннектор не прочитаны: endpoint администрирования
 Pages не поддерживается. Источник публикации нужно сверить в Settings перед выпуском.
+По истории Actions текущий сайт действительно выпускается workflow
+`pages build and deployment` из ветки `main`.
