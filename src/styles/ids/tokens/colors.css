@@ -7,9 +7,9 @@
 
   --ids__text: var(--ids__color-gray-100);
   --ids__text-caption: var(--ids__color-gray-100);
-  --ids__link: var(--ids__color-green-350);
+  --ids__link: var(--ids__color-blue-350);
   --ids__link-another: var(--ids__color-gray-100);
-  --ids__hover: var(--ids__color-blue-500);
+  --ids__hover: var(--ids__color-green-350);
   --ids__accent: var(--ids__color-green-350);
   --ids__code: var(--ids__color-gray-500);
   --ids__mark: var(--ids__color-yellow-500);

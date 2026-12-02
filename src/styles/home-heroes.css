@@ -1,3 +1,9 @@
+@property --hero-corner-radius {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
 .home-hero > a {
   display: flex;
   flex-direction: column;
@@ -12,4 +18,79 @@
 .home-hero img {
   pointer-events: none;
   user-select: none;
+}
+
+.home-hero .ids__rounded {
+  --hero-corner-radius: var(--hero-radius);
+  --ids__radius: var(--hero-corner-radius);
+  transition: --hero-corner-radius var(--ids__duration-base) var(--ids__easing-base);
+  width: 100%;
+  aspect-ratio: 5 / 3;
+  object-fit: cover;
+}
+.home-hero {
+  --hero-radius: var(--ids__radius);
+  --hero-hover-radius: 4.5em;
+  --hero-geometry-time: .45s;
+  --hero-writing-line-time: .25s;
+  --hero-hold-time: .1s;
+  --hero-erase-time: .3s;
+  --hero-line-width: 9;
+}
+
+
+.hero-art {
+  position: relative;
+}
+
+.hero-art-geometry {
+  background-color: #41cc00;
+}
+
+.hero-art-writing {
+  background-color: #263d7c;
+}
+
+.hero-art [data-hero-drawing] {
+  position: absolute;
+  height: auto;
+  pointer-events: none;
+}
+
+.hero-geometry-svg {
+  inset: 0;
+  width: 100%;
+  stroke: var(--ids__background);
+  stroke-width: var(--hero-line-width);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hero-writing-line {
+  left: 6%;
+  overflow: visible;
+}
+
+.hero-writing-line-1 { top: 7%; width: 70%; }
+.hero-writing-line-2 { top: 28%; width: 90%; }
+.hero-writing-line-3 { top: 51%; width: 72%; }
+.hero-writing-line-4 { top: 74%; width: 82%; }
+
+.hero-art path {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1.25;
+  visibility: hidden;
+}
+
+@media (hover: hover) {
+  .home-hero:hover .ids__rounded {
+    --hero-corner-radius: var(--hero-hover-radius);
+    transition-duration: var(--ids__duration-fast);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-hero .ids__rounded {
+    transition: none;
+  }
 }

@@ -118,7 +118,9 @@ function bindCalendar(root, store) {
       time.textContent = shortDate.format(date);
       if (id === planner.dateId(now)) time.setAttribute('aria-current', 'date');
       else time.removeAttribute('aria-current');
-      button.disabled = !planner.canEdit(id, now) || !state.connected || store.isBusy(id);
+      const closed = !planner.canEdit(id, now);
+      button.classList.toggle('is-closed', closed);
+      button.disabled = closed || !state.connected || store.isBusy(id);
       button.setAttribute('aria-busy', String(store.isBusy(id)));
       const marks = store.list(id);
       button.setAttribute('aria-pressed', String(Boolean(selected && marks.some(mark => mark.memberId === selected))));
@@ -130,7 +132,7 @@ function bindCalendar(root, store) {
         return name;
       });
       button.querySelector('.calendar-attendance').replaceChildren(...names);
-      button.setAttribute('aria-label', `${fullDate.format(date)}. ${names.length ? names.map(name => name.textContent).join(', ') : 'Пока никто не отметился'}`);
+      button.setAttribute('aria-label', `${fullDate.format(date)}. ${names.length ? names.map(name => name.textContent).join(', ') : 'Пока никто не отметился'}${closed ? '. Приём отметок закрыт' : ''}`);
     });
 
     input.disabled = !state.membersReady || store.members.length >= MAX_MEMBERS;

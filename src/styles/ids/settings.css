@@ -32,7 +32,7 @@ body {
   --ids__density: 1.33;
 
   @media (width < 768px) {
-      --ids__density: 1.39;
+      --ids__density: 1.36;
   }
 }
 
@@ -44,10 +44,10 @@ i {
 
 /* Fluid typography: отдельные диапазоны для телефона и десктопа. */
 html {
-  --mobile-font-size-min: 14;
+  --mobile-font-size-min: 16;
   --mobile-font-size-max: 32;
   --desktop-font-size-min: 10.5;
-  --desktop-font-size-max: 21;
+  --desktop-font-size-max: 25;
   --mobile-viewport-min: 320;
   --mobile-desktop-breakpoint: 768;
   --desktop-viewport-max: 1500;

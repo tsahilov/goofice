@@ -24,13 +24,22 @@
 
 .ids__wrapper {
   position: relative;
-  width: 60%;
-  margin: 0 auto 0 10%;
+  width: 66%;
+  margin: 0 auto 0 8%;
 
   @media (width < 768px) {
     width: 100%;
     margin: 0;
     padding: 0 calc(var(--ids__density) * 0.6em);
+  }
+
+  &.M {
+    width: 70%;
+
+    @media (width < 768px) {
+      width: 100%;
+      padding: 0 calc(var(--ids__density) * 0.6em);
+    }
   }
 
   &.L {

@@ -79,6 +79,7 @@ export function createCloudStore({ api, db, storage, planner, registry: injected
         const added = await api.runTransaction(db, async transaction => {
           const doc = ref(date, memberId);
           const snapshot = await transaction.get(doc);
+          if (!planner.canEdit(date, new Date())) throw new Error('Приём отметок на этот день уже закрыт.');
           if (snapshot.exists()) { transaction.delete(doc); return false; }
           transaction.set(doc, { memberId, dayStart: api.Timestamp.fromDate(new Date(date + 'T00:00:00Z')), createdAt: api.serverTimestamp() });
           return true;

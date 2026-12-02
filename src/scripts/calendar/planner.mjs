@@ -35,7 +35,7 @@ function isPast(key, now = new Date()) {
   return dayNumber(key) < dayNumber(dateId(now));
 }
 function canEdit(key, now = new Date()) {
-  return !isPast(key, now) && calendarDates(now).some(date => dateId(date) === key);
+  return dayNumber(key) > dayNumber(dateId(now)) && calendarDates(now).some(date => dateId(date) === key);
 }
 function nextDayDelay(now = new Date()) {
   const p = officeParts(now);

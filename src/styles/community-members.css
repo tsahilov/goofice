@@ -1,7 +1,7 @@
 .community-members {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 3.7em));
-  gap: 1.2em;
+  gap: .3em;
 }
 
 .community-members > * {

@@ -1,18 +1,29 @@
 <header class="site-header">
   <div class="ids__space S" aria-hidden="true"></div>
-  <nav class="site-nav ids" aria-label="Основная навигация">
-    <a href="{{ '/community/' | url }}" {% if page.url=='/community/' %} aria-current="page" {% endif %}>Сообщество</a>
-    <a href="{{ '/' | url }}" {% if page.url=='/' %} aria-current="page" {% endif %}>Отмечалка</a>
-  </nav>
-  <div class="ids__space S" aria-hidden="true"></div>
-  <div class="community-intro">
-    <img class="community-logo" src="{{ '/assets/logo-vtsber.png' | url }}" alt="Вторник в sbere" width="50" height="50">
-    <div class="community-description ids">
-      <p><strong>Вторник в Сбере</strong> | Сообщество дизайнеров, разработчиков и разных творческих ребят.</p>
-      <div class="ids__space S" aria-hidden="true"></div>
-      <p>Вместе работаем, <br>шутим, ходим на обед, помогаем друг другу
-        и&nbsp;развлекаемся. Собираемся в&nbsp;офисе сбера, чаще всего — <br>по вторникам. Залетайте в <a
-          href="https://t.me/goofficewow">телеграм-чатик</a>, чтобы вместе тусить.</p>
+  <div class="ids__wrapper site-nav-wrapper">
+    <nav class="site-nav ids" aria-label="Основная навигация">
+      <a href="{{ '/community/' | url }}" {% if page.url=='/community/' %} aria-current="page" {% endif
+        %}>Сообщество</a>
+      <a href="{{ '/' | url }}" {% if page.url=='/' %} aria-current="page" {% endif %}>Отмечалка</a>
+      <a class="site-nav-chat" href="https://t.me/goofficewow" aria-label="Телеграм-чатик"><span class="site-nav-chat-full">Телеграм-чатик</span><span class="site-nav-chat-short">тг</span></a>
+    </nav>
+  </div>
+  <div data-community-intro>
+  <div class="ids__space XL" aria-hidden="true"></div>
+  <div class="ids__space L" aria-hidden="true"></div>
+  <!-- <div class="ids__space L" aria-hidden="true"></div> -->
+  <div class="ids__wrapper L ids">
+    <div class="community-description">
+      <p><strong>Вторник в Сбере</strong>&nbsp;•
+        <span class="header-doodle" data-doodle-order="markup">Сообщество{% include 'src/assets/heart-L.svg' %}{% include 'src/assets/heart-s.svg' %}{% include 'src/assets/heart-M.svg' %}</span>
+        <span class="header-doodle">дизайне<span class="header-face-anchor">ров{% include 'src/assets/brov-left.svg' %}{% include 'src/assets/eye-left.svg' %}{% include 'src/assets/usi.svg' %}{% include 'src/assets/boroda.svg' %}{% include 'src/assets/brov-right.svg' %}{% include 'src/assets/eye-right.svg' %}</span>{% include 'src/assets/figma.svg' %}</span>,
+        <span class="header-doodle">разработчиков{% include 'src/assets/skobka-left.svg' %}{% include 'src/assets/php.svg' %}{% include 'src/assets/skobka-right.svg' %}</span>
+        и разных <span class="header-doodle">творческих{% include 'src/assets/zacherknuto.svg' %}</span> ребят<span class="community-details community-separator">&nbsp;•</span></p>
+      <div class="ids__space XS" aria-hidden="true"></div>
+      <p class="community-details">Вместе <br>работаем, шутим, ходим на обед, помогаем друг другу
+        и&nbsp;развлекаемся. Собираемся в офисе <br>сбера, чаще всего — по вторникам. Залетайте в
+        <a href="https://t.me/goofficewow">телеграм-чатик</a>, чтобы вместе тусить.</p>
     </div>
+  </div>
   </div>
 </header>

@@ -1,8 +1,28 @@
+.ids__wrapper.site-nav-wrapper {
+  width: 97%;
+  margin: 0 auto;
+  padding: 0;
+}
+
+/* Works both on direct opening and when navigation swaps the calendar into the page. */
+body:has([data-calendar]) [data-community-intro] {
+  display: none;
+}
+
 .site-nav {
   display: flex;
+  justify-content: flex-start;
   flex-wrap: wrap;
   gap: var(--ids__gap-s) var(--ids__gap-m);
-  font-weight: 800;
+  font-weight: 400;
+}
+
+.site-nav-chat {
+  margin-inline-start: auto;
+}
+
+.site-nav-chat-short {
+  display: none;
 }
 
 .site-nav a[aria-current="page"] {
@@ -10,56 +30,255 @@
   text-decoration: none;
 }
 
-.community-intro {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--ids__gap-s);
-}
-
-.community-logo {
-  flex: 0 0 auto;
-  width: 3.8rem;
-  height: auto;
-}
-
-.community-description {
-  width: 85%;
+.site-header .community-description {
   margin: 0;
-  color: var(--ids__text-caption);
+  font-weight: 400;
 }
 
-.community-description > p {
+.community-description strong {
+  font-weight: 700;
+}
+
+/* Время прорисовки каждого рисунка. Меньше число — быстрее. */
+.site-header {
+  --heart-l-time: .9s;
+  --heart-s-time: .2s;
+  --heart-m-time: .5s;
+  --figma-time: .5s;
+  --brow-left-time: .12s;
+  --brow-right-time: .12s;
+  --eye-left-time: .12s;
+  --eye-right-time: .12s;
+  --moustache-time: .12s;
+  --beard-time: .12s;
+  --bracket-left-time: .5s;
+  --php-time: .5s;
+  --bracket-right-time: .5s;
+  --crossout-time: .5s;
+}
+
+.header-heart-large-svg {
+  --draw-time: var(--heart-l-time);
+}
+
+.header-heart-small-svg {
+  --draw-time: var(--heart-s-time);
+}
+
+.header-heart-medium-svg {
+  --draw-time: var(--heart-m-time);
+}
+
+.header-figma-svg {
+  --draw-time: var(--figma-time);
+}
+
+.header-brow-left-svg {
+  --draw-time: var(--brow-left-time);
+}
+
+.header-brow-right-svg {
+  --draw-time: var(--brow-right-time);
+}
+
+.header-eye-left-svg {
+  --draw-time: var(--eye-left-time);
+}
+
+.header-eye-right-svg {
+  --draw-time: var(--eye-right-time);
+}
+
+.header-moustache-svg {
+  --draw-time: var(--moustache-time);
+}
+
+.header-beard-svg {
+  --draw-time: var(--beard-time);
+}
+
+.header-bracket-left-svg {
+  --draw-time: var(--bracket-left-time);
+}
+
+.header-php-svg {
+  --draw-time: var(--php-time);
+}
+
+.header-bracket-right-svg {
+  --draw-time: var(--bracket-right-time);
+}
+
+.header-crossout-svg {
+  --draw-time: var(--crossout-time);
+}
+
+.header-doodle {
+  --header-doodle-fade-duration: .6s;
+  --header-doodle-draw-duration: .5s;
+  --header-doodle-hold-duration: .8s;
+  --header-doodle-color: #ff506a;
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.header-doodle::before {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
+
+.header-doodle-svg {
+  position: absolute;
+  height: auto;
+  overflow: visible;
+  color: var(--header-doodle-color);
+  pointer-events: none;
+  opacity: 0;
+}
+
+.header-heart-medium-svg {
+  width: 1em;
+  bottom: calc(100% - .35em);
+  left: 5%;
+  transform: translateX(-50%);
+}
+
+.header-heart-large-svg {
+  width: 1.8em;
+  bottom: calc(100% - .4em);
+  left: 62%;
+  transform: translateX(-50%);
+}
+
+.header-heart-small-svg {
+  width: .85em;
+  bottom: calc(100% + .35em);
+  left: 76%;
+  bottom: 150%;
+}
+
+.header-figma-svg {
+  width: 1.2em;
+  top: -.25em;
+  left: -.05em;
+}
+
+.header-face-anchor {
+  position: relative;
+  display: inline-block;
+}
+
+.header-brow-left-svg,
+.header-brow-right-svg {
+  width: .65em;
+  bottom: calc(100% - .45em);
+}
+
+.header-brow-left-svg {
+  left: 0;
+}
+
+.header-brow-right-svg {
+  left: 48%;
+}
+
+.header-eye-left-svg,
+.header-eye-right-svg {
+  width: .55em;
+  top: 35%;
+}
+
+.header-eye-left-svg {
+  left: 2%;
+}
+
+.header-eye-right-svg {
+  left: 42%;
+}
+
+.header-moustache-svg {
+  width: .55em;
+  top: 89%;
+  left: 40%;
+  transform: translateX(-50%);
+}
+
+.header-beard-svg {
+  width: 1.7em;
+  top: 78%;
+  left: 40%;
+  transform: translateX(-50%);
+}
+
+.header-bracket-left-svg,
+.header-bracket-right-svg {
+  width: .85em;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.header-bracket-left-svg {
+  left: -.05em;
+}
+
+.header-bracket-right-svg {
+  right: -.05em;
+}
+
+.header-php-svg {
+  width: 3.5em;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.header-crossout-svg {
+  width: calc(100% + .5em);
+  top: 50%;
+  left: -.25em;
+  transform: translateY(-50%);
+}
+
+.header-doodle-svg path[stroke] {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+.community-details {
+  color: var(--ids__color-gray-600);
+}
+
+.community-description>p {
   display: inline;
   margin: 0;
 }
 
-.community-description > .ids__space {
+.community-description>.ids__space {
   display: none;
 }
 
 @media (width < 768px) {
-  .community-intro {
-    display: flow-root;
+
+  .ids__wrapper.site-nav-wrapper {
+    width: 100%;
+    margin: 0;
+    padding: 0 calc(var(--ids__density) * 0.6em);
   }
 
-  .community-logo {
-    float: left;
-    width: auto;
-    height: calc(var(--ids__density) * 3em);
-    margin: 0 0.7em 0 0;
+  .site-nav-chat-full,
+  .community-separator {
+    display: none;
   }
 
-  .community-description {
-    width: auto;
+  .site-nav-chat-short {
+    display: inline;
   }
 
-  .community-description > p {
+  .community-description>p,
+  .community-description>.ids__space {
     display: block;
-  }
-
-  .community-description > .ids__space {
-    display: block;
-    clear: both;
   }
 
   .community-description br {
@@ -67,3 +286,9 @@
   }
 }
 
+
+/* .site-header .community-description {
+  margin: 0;
+  font-weight: 300;
+  font-size: 1em;
+} */

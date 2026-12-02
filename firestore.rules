@@ -54,7 +54,7 @@ service cloud.firestore {
         && day(date) <= (request.time + duration.value(3, 'h')).date() + duration.value(13, 'd');
     }
     function editable(date) {
-      return validDate(date) && day(date) >= (request.time + duration.value(3, 'h')).date();
+      return validDate(date) && day(date) > (request.time + duration.value(3, 'h')).date();
     }
     match /days/{date}/marks/{memberId} {
       allow get: if validDate(date) && member(memberId);

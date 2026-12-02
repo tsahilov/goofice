@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 192" fill="none" class="hero-geometry-svg" data-hero-drawing="" aria-hidden="true" focusable="false">
+  <!-- Three independent starts. Distances are measured from each start in viewBox units. -->
+  <path d="M-10 112H150" pathLength="1" data-start-distance="0"/>
+  <!-- The branches start as the horizontal line reaches x=55, 103 and 145. -->
+  <path d="M55 112V205" pathLength="1" data-start-distance="65"/>
+  <path d="M103 112V205" pathLength="1" data-start-distance="113"/>
+  <path d="M145 112V205" pathLength="1" data-start-distance="155"/>
+  <path d="M78-12V68H254V205" pathLength="1" data-start-distance="0"/>
+  <path d="M332 42H190V205" pathLength="1" data-start-distance="0"/>
+  <!-- 142 units left, then 123 units down to the last branching point. -->
+  <path d="M190 165H332" pathLength="1" data-start-distance="265"/>
+</svg>

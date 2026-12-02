@@ -12,9 +12,7 @@
 </head>
 
 <body>
-  <div class="ids__wrapper XL">
-    {% include 'header.html' %}
-  </div>
+  {% include 'header.html' %}
   <div id="page-content">
     <main class="ids" id="content" tabindex="-1">
       {{ content | safe }}
@@ -26,6 +24,8 @@
     {% endif %}
   </div>
   {% include 'calendar-script.html' %}
+  <script type="module" src="{{ '/scripts/header-doodles.mjs' | url }}"></script>
+  <script type="module" src="{{ '/scripts/hero-animations.mjs' | url }}"></script>
   {% include 'navigation.html' %}
   <div class="ids__space M" aria-hidden="true"></div>
 </body>
