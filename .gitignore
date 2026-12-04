@@ -158,3 +158,8 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Private local backups and development artifacts
+.local-archive/
+.tools/
+review/
