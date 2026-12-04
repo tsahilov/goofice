@@ -177,15 +177,15 @@ test('daily delivery includes subscribed groups and private chats, with existing
 });
 
 test('Moscow calendar crosses midnight and year; manual summary signs OAuth and preserves timestamp and ID order', async () => {
-  assert.deepEqual(weekDates(new Date('2026-12-31T20:59:59Z')).slice(0, 2), ['2027-01-01', '2027-01-02']);
-  assert.deepEqual(weekDates(new Date('2028-02-28T21:00:00Z')).slice(0, 2), ['2028-03-01', '2028-03-02']);
+  assert.deepEqual(weekDates(new Date('2026-12-31T20:59:59Z')).slice(0, 2), ['2026-12-28', '2026-12-29']);
+  assert.deepEqual(weekDates(new Date('2028-02-28T21:00:00Z')).slice(0, 2), ['2028-02-28', '2028-02-29']);
   const f = fixture({ firestore: (date, mark) => date === '2027-01-02' ? Response.json([
     mark('c', stamp + '000000002Z'), mark('b', stamp + '000000001Z'),
     mark('removed', stamp + '000000000Z'), mark('a', stamp + '000000001Z'),
   ]) : undefined });
   assert.equal((await f.send(command('/summary'))).status, 200);
   assert.equal(f.calls.oauth, 1);
-  assert.deepEqual(f.calls.dates, Array.from({ length: 7 }, (_, i) => '2027-01-0' + (i + 2)));
+  assert.deepEqual(f.calls.dates, weekDates(new Date(clock)));
   const [delivery] = f.calls.telegram;
   assert.equal(delivery.method, 'sendMessage');
   assert.match(delivery.params.text, /Аня, Борис, Саша/);
@@ -194,27 +194,27 @@ test('Moscow calendar crosses midnight and year; manual summary signs OAuth and 
   assert.match(delivery.params.text, /<b>вс, послезавтра \(-\)<\/b>\n\n<b>пн, 4 января \(-\)<\/b>/);
   assert.doesNotMatch(delivery.params.text, /removed/);
   assert.equal(delivery.params.parse_mode, 'HTML');
-  assert.ok(delivery.params.text.endsWith('Отмечайтесь, в какой день удобно пойти: <a href="https://covtorking.ru/otmechalka/">https://covtorking.ru/otmechalka/</a>'));
-  assert.equal(delivery.params.reply_markup.inline_keyboard[0][0].url, 'https://t.me/gooffice_updates_bot?start=mark');
-  assert.equal(delivery.params.reply_markup.inline_keyboard[1][0].text, 'Обновить сводку');
+  assert.ok(delivery.params.text.endsWith('Новый крутой лендос про наше комьюнити — <a href="https://covtorking.ru/">https://covtorking.ru/</a>'));
+  assert.equal(delivery.params.reply_markup.inline_keyboard[0][0].text, 'Актуализировать сводку');
+  assert.equal(delivery.params.reply_markup.inline_keyboard[0][1].callback_data, 'att:open');
   assert.equal(f.kv.has('subscriber:100'), false);
 });
 
 test('empty summary and max-size roster stay within Telegram limit', async () => {
   const f = fixture({ profiles: {} });
   await f.send(command('/summary'));
-  assert.equal(f.calls.telegram[0].params.text.match(/ \(-\)<\/b>/g)?.length, 7);
+  assert.equal(f.calls.telegram[0].params.text.match(/ \(-\)<\/b>/g)?.length, 14);
   assert.equal(f.calls.dates.length, 0);
   const names = Array.from({ length: 20 }, (_, i) => 'Я'.repeat(22) + String(i + 10));
   const dates = weekDates(new Date(clock));
   const text = formatSummary(dates.map(date => ({ date, names })));
   assert.ok(text.length <= 4096);
-  assert.equal(text.split(names.at(-1)).length - 1, 7);
+  assert.equal(text.match(/ \(20\)<\/b>/g)?.length, 14);
   assert.ok(formatSummary(dates.map(date => ({ date, names: names.map(n => n + '🌟'.repeat(30)) }))).length <= 4096);
   const full = fixture({ profiles: Object.fromEntries(names.map((name, i) => ['p' + i, name])),
     firestore: (date, mark) => mark && Response.json(names.map((_, i) => mark('p' + i, stamp + '123456Z'))) });
   await full.send(command('/summary'));
-  assert.equal(full.calls.telegram[0].params.text.split(names.at(-1)).length - 1, 7);
+  assert.equal(full.calls.telegram[0].params.text.match(/ \(20\)<\/b>/g)?.length, 14);
 });
 
 test('all 0–20 counts, bold day headings, and escaped name text', () => {
@@ -223,7 +223,7 @@ test('all 0–20 counts, bold day headings, and escaped name text', () => {
     const names = Array.from({ length: count }, () => 'Анна & <b>_Имя_</b>');
     const text = formatSummary(dates.map((date, i) => ({ date, names: i === 0 ? names : [] })));
     const first = text.split('\n\n')[1];
-    assert.equal(first.split('\n')[0], `<b>сб, завтра (${count || '-'})</b>`);
+    assert.equal(first.split('\n')[0], `<b>пн, 28 декабря (${count || '-'})</b>`);
     assert.equal(first.split('\n').length, count ? 2 : 1);
     if (count) assert.equal(first.split('\n')[1].split(', ').length, count);
     assert.doesNotMatch(text, /<b>_Имя_/);
@@ -232,7 +232,7 @@ test('all 0–20 counts, bold day headings, and escaped name text', () => {
   const special = formatSummary(dates.map(date => ({ date, names: Array(20).fill('&<>'.repeat(8)) })));
   const parsed = special.replace(/<\/?b>|<a href="[^"]+">|<\/a>/g, '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
   assert.ok(parsed.length <= 4096);
-  assert.equal(parsed.split('&<>'.repeat(8)).length - 1, 140);
+  assert.equal(parsed.match(/ \(20\)\n/g)?.length, 14);
 });
 
 test('refresh re-reads data and edits the original message; not-modified is harmless', async () => {
@@ -305,7 +305,7 @@ test('daily broadcast paginates subscribers, handles 429 and removes blocked use
   assert.equal(f.calls.pauses.filter(ms => ms === 1000).length, 1);
   assert.equal(f.calls.list, 2);
   assert.equal(f.calls.registry, 1);
-  assert.deepEqual(f.calls.dates, ['2027-01-02', '2027-01-03', '2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08']);
+  assert.deepEqual(f.calls.dates, weekDates(new Date(clock)));
   assert.ok(!f.kv.has('subscriber:102'));
   for (const call of f.calls.telegram) assert.ok(call.params.reply_markup.inline_keyboard.length);
   await f.worker.scheduled(cron, f.env);
@@ -338,8 +338,8 @@ test('REST empty arrays, readTime-only and done frames are empty; error frames r
   for (const rows of [[], [{ readTime: '2027-01-01T01:00:00Z' }], [{ done: true }]]) {
     const f = fixture({ firestore(date) { if (date !== 'registry') return Response.json(rows); } });
     assert.equal((await f.send(command('/summary'))).status, 200);
-    assert.equal(f.calls.telegram[0].params.text.match(/ \(-\)<\/b>/g)?.length, 7);
-    assert.equal(f.calls.dates.length, 7);
+    assert.equal(f.calls.telegram[0].params.text.match(/ \(-\)<\/b>/g)?.length, 14);
+    assert.equal(f.calls.dates.length, 14);
   }
   const f = fixture({ firestore(date) {
     if (date !== 'registry') return Response.json([{ readTime: '2027-01-01T01:00:00Z' }, { error: { code: 14 } }]);
@@ -396,7 +396,7 @@ const rateLimit = seconds => Response.json({ ok: false, error_code: 429, paramet
 test('429 keeps webhook retryable, respects cooldown, and does not reapply an older subscription change', async () => {
   let limited = true;
   const f = fixture({ telegram(_, params) {
-    if (limited && /Вы подписаны/.test(params.text)) return rateLimit(10);
+    if (limited && /Дизайнеры планируют/.test(params.text)) return rateLimit(10);
   } });
   const update = { ...command('/start'), update_id: 500 };
   assert.equal((await f.send(update)).status, 503);
