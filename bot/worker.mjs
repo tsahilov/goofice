@@ -396,13 +396,13 @@
           const choices = [...registry.order].reverse();
           next.choices = choices;
           text = heading + '\n\nВыбери своё имя или добавь себя.';
-          rows = chunkRows(choices.map((key, index) => button(token, registry.profiles[key].name, 'pick:' + index)), 3);
+          rows = chunkRows(choices.map((key, index) => button(token, registry.profiles[key].name, 'pick:' + index)), 2);
           rows.push([button(token, 'Добавить себя', 'add')]);
         } else {
           const dates = attendanceDates(new Date(now()));
           const marks = await marksForAttendance(env, dates, member.id);
           next = { memberId: member.id, token, stage: 'calendar', dates };
-          text = heading + '\n\nВыбери дни похода в офис. Повторное нажатие снимает отметку.';
+          text = heading + '\n\nПовторное нажатие снимает отметку.';
           rows = chunkRows(dates.map((date, index) => {
             const label = LABEL.format(new Date(date + 'T00:00:00Z'));
             const marked = marks.has(documentName('/days/' + date + '/marks/' + member.id));
@@ -414,7 +414,7 @@
         try {
           await commit(env, [userWrite(id, next, previous)]);
           return { ...paramsFor(textSummary, id), reply_markup: {
-            inline_keyboard: [...rows, ...summaryButtons(id).inline_keyboard],
+            inline_keyboard: [...rows, [{ text: 'Главное меню', callback_data: 'att:home' }]],
           } };
         } catch (error) {
           if (!(error instanceof WriteConflict) || attempt === 2) throw error;
@@ -498,6 +498,19 @@
       const answer = text => telegram(env, 'answerCallbackQuery', { callback_query_id: update.id, text })
         .catch(error => report('callback-answer-failed', error));
       const work = async () => {
+        if (update.data === 'att:home') {
+          if (enabled(env)) {
+            const previous = await readUser(env, id);
+            if (previous) {
+              const state = dataFor(previous.fields);
+              await commit(env, [userWrite(id, {
+                memberId: state.memberId ?? '', token: freshToken(), stage: 'home',
+              }, previous)]);
+            }
+          }
+          await publishSummary(env, id, paramsFor(await summary(env), id), messageId);
+          return 'Главное меню.';
+        }
         if (!enabled(env)) { await showAttendance(env, id, messageId); return 'Открой сайт по ссылке.'; }
         if (update.data === 'att:open') { await showAttendance(env, id, messageId, 'pick'); return 'Готово.'; }
         const match = /^att:([0-9a-f]{16}):(pick:\d{1,2}|set:\d{1,2}:[01]|add|confirm|change|refresh|today)$/.exec(update.data);
