@@ -4,7 +4,53 @@ const OAUTH = 'https://oauth2.googleapis.com/token';
 const CRON = '0 17 * * *';
 const GROUP_USERNAME = 'goofficewow';
 const REFRESH = 'gooffice:refresh';
-const BUTTON = { inline_keyboard: [[{ text: 'Обновить сводку', callback_data: REFRESH }]] };
+// Attendance uses the site's registry and marks; Telegram bindings stay private.
+const BOT_LINK = 'https://t.me/gooffice_updates_bot?start=mark';
+const PROFILE_ID = /^(?:alan|denis|anya|dasha|p_[0-9a-f]{32})$/;
+const MEMBER_COLORS = ['#ff39b6', '#ff791a', '#20c6a6', '#2400ff',
+  '#b46bce', '#377eb8', '#b07a13', '#159c97', '#d44b55', '#718c31', '#5861a5', '#9b604d',
+  '#a32068', '#006852', '#82272d', '#856000', '#6840ac', '#087fa2', '#4d611b', '#45566a'];
+const freshToken = () => crypto.randomUUID().replaceAll('-', '').slice(0, 16);
+const chunkRows = (items, width) => Array.from({ length: Math.ceil(items.length / width) },
+  (_, i) => items.slice(i * width, (i + 1) * width));
+const documentRoot = 'projects/' + PROJECT + '/databases/(default)/documents';
+const documentName = path => documentRoot + path;
+const condition = doc => doc ? { updateTime: doc.updateTime } : { exists: false };
+function fieldValue(value) {
+  if (typeof value === 'string') return { stringValue: value };
+  if (typeof value === 'boolean') return { booleanValue: value };
+  if (Number.isSafeInteger(value)) return { integerValue: String(value) };
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(fieldValue) } };
+  if (value && typeof value === 'object') return { mapValue: { fields: fieldsFor(value) } };
+  throw new Error('Unsupported document value');
+}
+const fieldsFor = value => Object.fromEntries(Object.entries(value).map(([key, item]) => [key, fieldValue(item)]));
+function fromField(value) {
+  if ('stringValue' in value) return value.stringValue;
+  if ('booleanValue' in value) return value.booleanValue;
+  if ('integerValue' in value) return Number(value.integerValue);
+  if ('arrayValue' in value) return (value.arrayValue.values ?? []).map(fromField);
+  if ('mapValue' in value) return dataFor(value.mapValue.fields ?? {});
+  throw new Error('Unsupported stored value');
+}
+const dataFor = fields => Object.fromEntries(Object.entries(fields ?? {}).map(([key, value]) => [key, fromField(value)]));
+const userWrite = (id, data, previous) => ({
+  update: { name: documentName('/telegramUsers/' + id), fields: fieldsFor(data) },
+  currentDocument: condition(previous),
+});
+class AttendanceError extends Error {}
+class WriteConflict extends Error {}
+export function attendanceDates(now) {
+  const start = Date.parse(moscowToday(now) + 'T00:00:00Z');
+  // Match the site's current + next calendar week; hide days before today.
+  const weekday = (new Date(start).getUTCDay() + 6) % 7;
+  return Array.from({ length: 14 - weekday }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10));
+}
+
+const BUTTON = { inline_keyboard: [
+  [{ text: 'Отметиться', url: BOT_LINK }],
+  [{ text: 'Обновить сводку', callback_data: REFRESH }],
+] };
 const MOSCOW = 'Europe/Moscow';
 const DATE = new Intl.DateTimeFormat('en-CA', { timeZone: MOSCOW, year: 'numeric', month: '2-digit', day: '2-digit' });
 const LABEL = new Intl.DateTimeFormat('ru-RU', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long' });
@@ -215,28 +261,285 @@ export function createWorker({ request = (url, options) => fetch(url, options), 
     }
   }
 
+  // Common read/write transport. Commit preconditions protect concurrent updates.
+  async function firestoreRequest(env, path, { method = 'GET', body, missing = false } = {}) {
+    if (env.FIREBASE_PROJECT_ID !== PROJECT) throw new Error('Invalid Firebase project');
+    let token = await accessToken(env);
+    const run = () => json('https://firestore.googleapis.com/v1/' + documentRoot + path, {
+      method,
+      headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    }, 'Firestore');
+    let result = await run();
+    if (result.status === 401) {
+      if (tokenEntry?.token === token) tokenEntry = undefined;
+      token = await accessToken(env);
+      result = await run();
+    }
+    if (missing && result.status === 404 && result.body?.error?.status === 'NOT_FOUND') return null;
+    if ([409, 412].includes(result.status) ||
+        ['ABORTED', 'FAILED_PRECONDITION', 'ALREADY_EXISTS'].includes(result.body?.error?.status)) throw new WriteConflict();
+    if (transientStatus(result.status)) throw new TemporaryReadError('Firestore temporarily unavailable');
+    if (!result.ok) throw new DiagnosticError({
+      reason: result.status === 403 ? 'firestore_permission_denied' : 'firestore_request_failed',
+      httpStatus: result.status,
+    });
+    return result.body;
+  }
+
+  const readUser = (env, id) => firestoreRequest(env, '/telegramUsers/' + id, { missing: true });
+  const commit = (env, writes) => firestoreRequest(env, ':commit', { method: 'POST', body: { writes } });
+  const button = (token, text, action) => ({ text, callback_data: 'att:' + token + ':' + action });
+  const enabled = env => env.ATTENDANCE_ENABLED === 'true';
+  const fallback = () => ({ text: 'Отмечалка в боте пока отключена. Можно отметиться на сайте.',
+    reply_markup: { inline_keyboard: [[{ text: 'Открыть отмечалку', url: SITE }]] } });
+
+  async function registryForAttendance(env) {
+    const doc = await firestoreRequest(env, '/team/registry');
+    const data = dataFor(doc.fields);
+    if (!doc.updateTime || data.version !== 1 || !Array.isArray(data.order) || data.order.length > 20 ||
+        !data.profiles || !data.names || !data.colors || !data.usedIds ||
+        new Set(data.order).size !== data.order.length) throw new Error('Invalid registry');
+    for (const id of data.order) {
+      const profile = data.profiles[id];
+      if (!PROFILE_ID.test(id) || profile?.id !== id || typeof profile.name !== 'string' ||
+          !profile.name.trim() || profile.name.length > 24 ||
+          !/^#[0-9a-f]{6}$/i.test(profile.color ?? '')) throw new Error('Invalid profile');
+    }
+    return { doc, data };
+  }
+
+  async function marksForAttendance(env, dates, memberId) {
+    const names = dates.map(date => documentName('/days/' + date + '/marks/' + memberId));
+    const rows = await firestoreRequest(env, ':batchGet', { method: 'POST', body: { documents: names } });
+    if (!Array.isArray(rows)) throw new Error('Invalid marks response');
+    const found = new Map(), seen = new Set();
+    for (const row of rows) {
+      const name = row.found?.name ?? row.missing;
+      if (!names.includes(name) || seen.has(name)) throw new Error('Invalid mark response');
+      seen.add(name);
+      if (row.found) {
+        if (row.found.fields?.memberId?.stringValue !== memberId || !row.found.updateTime ||
+            !row.found.fields?.createdAt?.timestampValue) throw new Error('Invalid mark');
+        found.set(name, row.found);
+      }
+    }
+    if (seen.size !== names.length) throw new Error('Incomplete marks response');
+    return found;
+  }
+
+  // Each keyboard is valid for one session version. Old keyboards cannot write.
+  async function attendanceView(env, id, mode = 'open') {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const previous = await readUser(env, id);
+      const old = previous ? dataFor(previous.fields) : {};
+      const { data: registry } = await registryForAttendance(env);
+      const token = freshToken();
+      let next = { memberId: old.memberId ?? '', token, stage: 'pick' };
+      let text, rows;
+      const member = registry.profiles[old.memberId];
+      if (mode === 'pick' || !member) {
+        const choices = [...registry.order].reverse();
+        next.choices = choices;
+        text = 'Кто отмечается? Выбери своё имя или добавь себя.';
+        rows = chunkRows(choices.map((key, index) => button(token, registry.profiles[key].name, 'pick:' + index)), 3);
+        rows.push([button(token, 'Добавить себя', 'add')]);
+      } else {
+        const dates = attendanceDates(new Date(now()));
+        const marks = await marksForAttendance(env, dates, member.id);
+        next = { memberId: member.id, token, stage: 'calendar', dates };
+        text = 'Отмечается: ' + member.name + '\n\nВыбери дни похода в офис. Повторное нажатие снимает отметку.\nСегодня закрыто. Время — московское.';
+        rows = chunkRows(dates.map((date, index) => {
+          const label = LABEL.format(new Date(date + 'T00:00:00Z'));
+          if (index === 0) return button(token, '🔒 Сегодня, ' + label, 'today');
+          const marked = marks.has(documentName('/days/' + date + '/marks/' + member.id));
+          return button(token, (marked ? '✅ ' : '') + label, 'set:' + index + ':' + (marked ? '0' : '1'));
+        }), 2);
+        rows.push([button(token, 'Обновить', 'refresh'), button(token, 'Сменить имя', 'change')]);
+      }
+      try {
+        await commit(env, [userWrite(id, next, previous)]);
+        return { text, reply_markup: { inline_keyboard: rows } };
+      } catch (error) {
+        if (!(error instanceof WriteConflict) || attempt === 2) throw error;
+      }
+    }
+  }
+
+  async function updateAttendanceMessage(env, id, messageId, params) {
+    try { await telegram(env, 'editMessageText', { chat_id: id, message_id: messageId, ...params }); }
+    catch (error) {
+      report('attendance-screen-update-failed', error);
+      throw new AttendanceError('Изменение обработано, но экран не обновился. Отправь /mark.');
+    }
+  }
+
+  async function showAttendance(env, id, messageId, mode = 'open') {
+    const params = enabled(env) ? await attendanceView(env, id, mode) : fallback();
+    if (messageId) await updateAttendanceMessage(env, id, messageId, params);
+    else await telegram(env, 'sendMessage', { chat_id: id, ...params });
+  }
+
+  function newProfile(registry, rawName) {
+    // Match the site's alphabet, length, palette, and append-only registry schema.
+    const name = rawName.trim().replace(/ +/g, ' ');
+    if (!name || name.length > 24 ||
+        !/^[A-Za-zА-Яа-яЁё](?:[A-Za-zА-Яа-яЁё -]{0,22}[A-Za-zА-Яа-яЁё])?$/.test(name)) {
+      throw new AttendanceError('Имя — до 24 символов. Используй русские или латинские буквы, пробелы и дефисы.');
+    }
+    const nameKey = name.toLowerCase();
+    const duplicate = Object.entries(registry.names).find(([key]) => key.trim().replace(/ +/g, ' ') === nameKey)?.[1];
+    if (duplicate) return { existing: duplicate };
+    if (registry.order.length >= 20) throw new AttendanceError('Уже есть 20 участников. Выбери существующее имя.');
+    const usedColors = new Set(Object.keys(registry.colors).map(color => color.toLowerCase()));
+    const available = MEMBER_COLORS.filter(color => !usedColors.has(color));
+    if (!available.length) throw new AttendanceError('Свободные цвета закончились. Напиши Алану.');
+    const color = available[Math.floor(Math.random() * available.length)];
+    let id;
+    do { id = 'p_' + crypto.randomUUID().replaceAll('-', ''); } while (Object.hasOwn(registry.usedIds, id));
+    return { profile: { id, name, nameKey, color } };
+  }
+
+  async function confirmNameInput(env, message) {
+    const id = chatId(message.chat);
+    const previous = await readUser(env, id);
+    const state = previous ? dataFor(previous.fields) : {};
+    if (state.stage !== 'name') return;
+    const { data: registry } = await registryForAttendance(env);
+    let result;
+    try { result = newProfile(registry, message.text); }
+    catch (error) {
+      if (!(error instanceof AttendanceError)) throw error;
+      await telegram(env, 'sendMessage', { chat_id: id, text: error.message,
+        reply_markup: { inline_keyboard: [[button(state.token, 'Выбрать из списка', 'change')]] } });
+      return;
+    }
+    const token = freshToken();
+    const name = result.existing ? registry.profiles[result.existing]?.name : result.profile.name;
+    if (!name) throw new Error('Invalid duplicate profile');
+    const next = { memberId: state.memberId ?? '', token, stage: result.existing ? 'confirm' : 'confirmNew',
+      ...(result.existing ? { candidateId: result.existing } : { candidateName: result.profile.name }) };
+    await commit(env, [userWrite(id, next, previous)]);
+    await telegram(env, 'sendMessage', { chat_id: id,
+      text: (result.existing ? 'Такое имя уже есть. Это ты: ' : 'Добавить участника: ') + name + '?',
+      reply_markup: { inline_keyboard: [[button(token, 'Да, это я', 'confirm'), button(token, 'Назад', 'change')]] } });
+  }
+
+  async function attendanceCallback(update, env) {
+    const id = chatId(update.message?.chat);
+    const messageId = update.message?.message_id;
+    const actor = update.from;
+    if (!id || update.message?.chat?.type !== 'private' || String(actor?.id) !== id ||
+        actor.is_bot || !Number.isSafeInteger(messageId) || messageId <= 0) return;
+    const answer = text => telegram(env, 'answerCallbackQuery', { callback_query_id: update.id, text })
+      .catch(error => report('callback-answer-failed', error));
+    const work = async () => {
+      if (!enabled(env)) { await updateAttendanceMessage(env, id, messageId, fallback()); return 'Открой сайт по кнопке.'; }
+      if (update.data === 'att:open') { await showAttendance(env, id, messageId, 'open'); return 'Готово.'; }
+      const match = /^att:([0-9a-f]{16}):(pick:\d{1,2}|set:\d{1,2}:[01]|add|confirm|change|refresh|today)$/.exec(update.data);
+      if (!match) return 'Кнопка недоступна.';
+      const previous = await readUser(env, id);
+      const state = previous ? dataFor(previous.fields) : {};
+      if (state.token !== match[1]) return 'Это старые кнопки. Открой актуальные командой /mark.';
+      const action = match[2];
+      if (action === 'today') {
+        if (state.dates?.[0] !== moscowToday(new Date(now()))) await showAttendance(env, id, messageId);
+        return 'Сегодняшний день закрыт для отметок.';
+      }
+      if (action === 'refresh' || action === 'change') {
+        await showAttendance(env, id, messageId, action === 'change' ? 'pick' : 'open');
+        return 'Готово.';
+      }
+      const { doc: registryDoc, data: registry } = await registryForAttendance(env);
+      const token = freshToken();
+      let next = { ...state, token };
+      let writes = [], params;
+      if (action.startsWith('pick:') && state.stage === 'pick') {
+        const chosen = state.choices?.[Number(action.split(':')[1])];
+        if (!PROFILE_ID.test(chosen ?? '') || !registry.profiles[chosen]) throw new AttendanceError('Участник не найден. Отправь /mark.');
+        next = { memberId: state.memberId ?? '', token, stage: 'confirm', candidateId: chosen };
+        params = { text: 'Ты — ' + registry.profiles[chosen].name + '?',
+          reply_markup: { inline_keyboard: [[button(token, 'Да, это я', 'confirm'), button(token, 'Назад', 'change')]] } };
+      } else if (action === 'add' && state.stage === 'pick') {
+        next = { memberId: state.memberId ?? '', token, stage: 'name' };
+        params = { text: 'Напиши своё имя одним сообщением. Оно появится и на сайте.',
+          reply_markup: { inline_keyboard: [[button(token, 'Назад к списку', 'change')]] } };
+      } else if (action === 'confirm' && ['confirm', 'confirmNew'].includes(state.stage)) {
+        let memberId = state.candidateId;
+        if (state.stage === 'confirmNew') {
+          const added = newProfile(registry, state.candidateName);
+          memberId = added.existing ?? added.profile.id;
+          if (!added.existing) {
+            const profile = added.profile;
+            const updated = { ...registry,
+              profiles: { ...registry.profiles, [profile.id]: profile },
+              names: { ...registry.names, [profile.nameKey]: profile.id },
+              colors: { ...registry.colors, [profile.color]: profile.id },
+              usedIds: { ...registry.usedIds, [profile.id]: true },
+              order: [...registry.order, profile.id] };
+            writes.push({ update: { name: registryDoc.name, fields: fieldsFor(updated) },
+              currentDocument: condition(registryDoc) });
+          }
+        }
+        if (!PROFILE_ID.test(memberId ?? '') || (state.stage === 'confirm' && !registry.profiles[memberId])) {
+          throw new AttendanceError('Участник не найден. Отправь /mark.');
+        }
+        next = { memberId, token, stage: 'bound' };
+      } else if (action.startsWith('set:') && state.stage === 'calendar') {
+        const [, index, desired] = action.split(':');
+        const date = state.dates?.[Number(index)];
+        const dates = attendanceDates(new Date(now()));
+        if (!date || date <= dates[0] || !dates.includes(date)) {
+          await showAttendance(env, id, messageId);
+          return 'Дата закрыта или устарела. Календарь обновлён.';
+        }
+        if (!PROFILE_ID.test(state.memberId ?? '') || !registry.profiles[state.memberId]) {
+          throw new AttendanceError('Выбери участника заново: /name.');
+        }
+        const path = '/days/' + date + '/marks/' + state.memberId;
+        const mark = await firestoreRequest(env, path, { missing: true });
+        if (mark && mark.fields?.memberId?.stringValue !== state.memberId) throw new Error('Invalid mark owner');
+        if (desired === '1' && !mark) {
+          writes.push({ update: { name: documentName(path), fields: {
+            memberId: { stringValue: state.memberId }, dayStart: { timestampValue: date + 'T00:00:00Z' } } },
+            updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }],
+            currentDocument: { exists: false } });
+        } else if (desired === '0' && mark) {
+          writes.push({ delete: documentName(path), currentDocument: condition(mark) });
+        }
+        if (date <= moscowToday(new Date(now()))) throw new AttendanceError('Сегодняшний день уже закрыт. Отправь /mark.');
+        next = { memberId: state.memberId, token, stage: 'bound' };
+      } else { throw new AttendanceError('Кнопка устарела. Отправь /mark.'); }
+      // Claiming the keyboard and changing the mark/registry is one atomic commit.
+      writes.push(userWrite(id, next, previous));
+      await commit(env, writes);
+      if (params) await updateAttendanceMessage(env, id, messageId, params);
+      else await showAttendance(env, id, messageId);
+      return 'Сохранено.';
+    };
+    let timer;
+    const operation = work().catch(async error => {
+      report('attendance-action-failed', error);
+      const text = error instanceof AttendanceError ? error.message :
+        error instanceof WriteConflict ? 'Календарь изменился. Отправь /mark и повтори действие.' :
+        'Не удалось подтвердить результат. Отправь /mark: бот перечитает сохранённые отметки.';
+      await telegram(env, 'sendMessage', { chat_id: id, text }).catch(cause => report('attendance-error-send-failed', cause));
+      return 'Открой /mark, чтобы проверить результат.';
+    });
+    try {
+      await answer(await Promise.race([operation, new Promise(resolve => {
+        timer = setTimeout(() => resolve('Обрабатываю…'), 1800);
+      })]));
+      await operation;
+    } finally { clearTimeout(timer); }
+  }
+
   async function summary(env) {
     if (env.FIREBASE_PROJECT_ID !== PROJECT) throw new Error('Invalid Firebase project');
     const dates = weekDates(new Date(now()));
     const root = `projects/${PROJECT}/databases/(default)/documents`;
-    const token = await accessToken(env);
-    let renewed;
-    const firestore = async (path, query) => {
-      const run = async token => json('https://firestore.googleapis.com/v1/' + root + path, {
-        method: query ? 'POST' : 'GET',
-        headers: { Authorization: 'Bearer ' + token, ...(query ? { 'Content-Type': 'application/json' } : {}) },
-        ...(query ? { body: JSON.stringify({ structuredQuery: query }) } : {}),
-      }, 'Firestore');
-      let result = await run(token);
-      if (result.status === 401) {
-        if (tokenEntry?.token === token) tokenEntry = undefined;
-        renewed ??= accessToken(env);
-        result = await run(await renewed);
-      }
-      if (transientStatus(result.status)) throw new TemporaryReadError('Firestore temporarily unavailable');
-      if (!result.ok) throw new Error('Firestore read failed');
-      return result.body;
-    };
+    const firestore = (path, query) => firestoreRequest(env, path,
+      query ? { method: "POST", body: { structuredQuery: query } } : {});
     const registry = await firestore('/team/registry');
     if (registry?.fields?.version?.integerValue !== '1') throw new Error('Unsupported registry');
     const profiles = registry.fields.profiles?.mapValue;
@@ -290,10 +593,10 @@ export function createWorker({ request = (url, options) => fetch(url, options), 
   function getCommand(message) {
     const id = chatId(message?.chat);
     if (!id || typeof message.text !== 'string') return;
-    const action = /^\/(start|stop|summary)(?:@gooffice_updates_bot)?(?:\s|$)/i.exec(message.text)?.[1]?.toLowerCase();
+    const action = /^\/(start|stop|summary|mark|name)(?:@gooffice_updates_bot)?(?:\s|$)/i.exec(message.text)?.[1]?.toLowerCase();
     if (action) return {
       id, action, group: isCommunityGroup(message.chat),
-      actor: message.from,
+      actor: message.from, payload: message.text.trim().split(/\s+/)[1],
       anonymousAdmin: message.sender_chat?.id === message.chat.id
     };
   }
@@ -308,8 +611,12 @@ export function createWorker({ request = (url, options) => fetch(url, options), 
 
   async function prepareCommand(command, env, alreadyApplied) {
     const { id, action, group } = command;
-    if (group && action !== 'summary' && !await canManageGroup(command, env)) {
+    if (group && ['start', 'stop'].includes(action) && !await canManageGroup(command, env)) {
       return { chat_id: id, text: 'Включать и выключать сводку для чата может только его администратор.' };
+    }
+    if (action === 'mark' || action === 'name') {
+      return { chat_id: id, text: 'Отмечайся в личном чате бота.',
+        reply_markup: { inline_keyboard: [[{ text: 'Отметиться', url: BOT_LINK }]] } };
     }
     if (action === 'start') {
       if (!alreadyApplied && await kvCall(env.SUBSCRIBERS, 'get', subscriberKey(id)) === null) {
@@ -317,7 +624,8 @@ export function createWorker({ request = (url, options) => fetch(url, options), 
       }
       return { chat_id: id, text: group
         ? 'Чат подписан на сводку GoOffice. Она будет приходить ежедневно в 20:00 по Москве. /summary@gooffice_updates_bot — сводка сейчас, /stop@gooffice_updates_bot — отключить рассылку для чата.'
-        : 'Вы подписаны на сводку GoOffice. Она приходит ежедневно в 20:00 по Москве. /summary — сводка сейчас, /stop — отписаться.' };
+        : 'Вы подписаны на сводку GoOffice. Она приходит ежедневно в 20:00 по Москве. /mark — отметить дни, /name — сменить имя, /summary — сводка сейчас, /stop — отписаться.',
+        ...(!group ? { reply_markup: { inline_keyboard: [[{ text: 'Отметиться', callback_data: 'att:open' }]] } } : {}) };
     } else if (action === 'stop') {
       if (!alreadyApplied) await kvCall(env.SUBSCRIBERS, 'delete', subscriberKey(id));
       return { chat_id: id, text: group
@@ -372,6 +680,10 @@ export function createWorker({ request = (url, options) => fetch(url, options), 
 
   async function callback(update, env) {
     if (typeof update?.id !== 'string') return;
+    if (typeof update.data === 'string' && update.data.startsWith('att:')) {
+      await attendanceCallback(update, env);
+      return;
+    }
     const id = chatId(update.message?.chat);
     const messageId = update.message?.message_id;
     const answer = text => telegram(env, 'answerCallbackQuery', { callback_query_id: update.id, text })
@@ -455,7 +767,14 @@ export function createWorker({ request = (url, options) => fetch(url, options), 
       catch { return new Response(null, { status: 400 }); }
       if (!Number.isSafeInteger(update?.update_id) || update.update_id < 0) return new Response(null, { status: 400 });
       const command = getCommand(update.message);
-      if (!command && !update.callback_query) return new Response(null, { status: 200 });
+      const message = update.message;
+      const privateMessage = message?.chat?.type === 'private' && chatId(message.chat) &&
+        String(message.from?.id) === chatId(message.chat) && !message.from?.is_bot;
+      const attendanceCommand = privateMessage && command &&
+        (['mark', 'name'].includes(command.action) || (command.action === 'start' && command.payload === 'mark'));
+      const nameInput = privateMessage && !command && typeof message.text === 'string' &&
+        !message.text.startsWith('/') && message.text.length <= 4096 && enabled(env);
+      if (!command && !update.callback_query && !nameInput) return new Response(null, { status: 200 });
       const key = 'update:' + update.update_id;
       if (processing.has(key)) return new Response(null, { status: 503 });
       processing.add(key);
@@ -463,11 +782,23 @@ export function createWorker({ request = (url, options) => fetch(url, options), 
         const state = await kvCall(env.SUBSCRIBERS, 'get', key);
         if (busyState(state)) return new Response(null, { status: 200 });
         if (retryAt(state) > now()) return new Response(null, { status: 503 });
-        if (update.callback_query) {
+        if (attendanceCommand || nameInput) {
+          // Firestore, not eventually-consistent KV, guards attendance mutations.
+          try {
+            if (attendanceCommand) await showAttendance(env, command.id, null, command.action === 'name' ? 'pick' : 'open');
+            else await confirmNameInput(env, message);
+          } catch (error) {
+            report('attendance-command-failed', error);
+            await telegram(env, 'sendMessage', { chat_id: chatId(message.chat),
+              text: error instanceof AttendanceError ? error.message :
+                'Не удалось открыть отмечалку. Попробуй /mark ещё раз.' });
+          }
+          await saveState(env.SUBSCRIBERS, key, 'done');
+        } else if (update.callback_query) {
           await callback(update.callback_query, env);
           await saveState(env.SUBSCRIBERS, key, 'done');
         } else {
-          if (state !== null && command.action !== 'summary') {
+          if (state !== null && ['start', 'stop'].includes(command.action)) {
             const subscribed = await kvCall(env.SUBSCRIBERS, 'get', subscriberKey(command.id)) !== null;
             if (subscribed !== (command.action === 'start')) {
               // A later start/stop superseded this acknowledgement.

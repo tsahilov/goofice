@@ -195,7 +195,8 @@ test('Moscow calendar crosses midnight and year; manual summary signs OAuth and 
   assert.doesNotMatch(delivery.params.text, /removed/);
   assert.equal(delivery.params.parse_mode, 'HTML');
   assert.ok(delivery.params.text.endsWith('Отмечайтесь, в какой день удобно пойти: <a href="https://covtorking.ru/otmechalka/">https://covtorking.ru/otmechalka/</a>'));
-  assert.equal(delivery.params.reply_markup.inline_keyboard[0][0].text, 'Обновить сводку');
+  assert.equal(delivery.params.reply_markup.inline_keyboard[0][0].url, 'https://t.me/gooffice_updates_bot?start=mark');
+  assert.equal(delivery.params.reply_markup.inline_keyboard[1][0].text, 'Обновить сводку');
   assert.equal(f.kv.has('subscriber:100'), false);
 });
 

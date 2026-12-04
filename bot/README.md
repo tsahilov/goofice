@@ -2,6 +2,14 @@
 
 `worker.mjs` — весь ES-модуль для Worker `gooffice-bot`. Сборка и npm-зависимости не нужны. `worker.test.mjs` и `set-webhook.ps1` в Cloudflare не загружаются.
 
+## Отмечалка
+
+В боте добавлены /mark, /name и кнопка «Отметиться» под сводками.
+Включение записи требует роли IAM и ATTENDANCE_ENABLED=true.
+Готовый код и ручные шаги: [ATTENDANCE-SETUP.md](ATTENDANCE-SETUP.md).
+Показываются те же текущая и следующая недели, что на сайте, без прошедших дней.
+Сегодня видно с замком; изменять можно только будущие дни.
+
 ## Локальная проверка
 
 В папке бота выполните `node --test worker.test.mjs` (Node.js 22+). Тесты подменяют сетевые запросы и KV, а подпись JWT проверяют на одноразовой тестовой паре RSA. Запросов к Telegram, Cloudflare и Firebase нет, секреты не нужны.
@@ -9,10 +17,10 @@
 ## Загрузка в Cloudflare
 
 1. В панели Cloudflare откройте **Workers & Pages → gooffice-bot**. Убедитесь, что это существующий Worker с адресом `gooffice-bot.kipyatok06.workers.dev`.
-2. В **Settings → Variables and Secrets** проверьте имена `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `FIREBASE_SERVICE_ACCOUNT_JSON` (все три — Secrets) и `FIREBASE_PROJECT_ID` (значение `gooffice-5f6c0`). Secret для webhook должен состоять из 1–256 символов A–Z, a–z, 0–9, `_` или `-`. Сервисный аккаунт должен иметь только права чтения данных, например [Cloud Datastore Viewer](https://docs.cloud.google.com/iam/docs/roles-permissions/firestore#datastore.viewer), без наследуемых прав записи. OAuth scope сам по себе запись не запрещает.
+2. В **Settings → Variables and Secrets** проверьте имена `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `FIREBASE_SERVICE_ACCOUNT_JSON` (все три — Secrets) и `FIREBASE_PROJECT_ID` (значение `gooffice-5f6c0`). Secret для webhook должен состоять из 1–256 символов A–Z, a–z, 0–9, `_` или `-`. Для режима только сводок сервисному аккаунту достаточно прав чтения данных, например [Cloud Datastore Viewer](https://docs.cloud.google.com/iam/docs/roles-permissions/firestore#datastore.viewer), без наследуемых прав записи. Для отмечалки настройте запись по ATTENDANCE-SETUP.md. OAuth scope сам по себе запись не запрещает.
 3. Проверьте привязку KV `SUBSCRIBERS` к нужному пространству имён и расписание **Triggers / Cron Triggers**: `0 17 * * *` (17:00 UTC, 20:00 по Москве). Существующий триггер не дублируйте. Если он уже включён, после Deploy новая версия сможет отправить штатную рассылку в ближайшее 20:00, даже до регистрации webhook.
 4. Откройте **Edit code**, замените весь код основного модуля содержимым `worker.mjs` и нажмите **Deploy**, когда готовы выпустить бота. Не вставляйте секреты в исходник. При внешнем логировании не включайте захват тел запросов или исходящих URL Telegram: токен является частью URL Bot API.
-5. Убедитесь, что в рабочем Firestore уже существует `team/registry` версии 1. Без реестра бот сообщает об ошибке чтения. В коде нет инициализации Firebase или записи в Firestore.
+5. Убедитесь, что в рабочем Firestore уже существует `team/registry` версии 1. Без реестра бот сообщает об ошибке чтения. Реестр автоматически не создаётся. При ATTENDANCE_ENABLED=true бот сохраняет привязки Telegram, новых участников и отметки в существующую базу.
 
 ## Регистрация webhook вручную
 
