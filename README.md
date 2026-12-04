@@ -2,19 +2,21 @@
 
 Сайт дизайн-комьюнити на Eleventy, Nunjucks и IDS.
 
-- Отмечалка: локально /, после публикации /goofice/.
-- Сообщество: локально /community/, после публикации /goofice/community/.
-- Старая статья: /goofice/archive/2026-11-17/.
+- Сообщество: / (планируемый основной домен https://covtorking.ru/).
+- Отмечалка: /otmechalka/.
+- Старая статья: /archive/2026-11-17/.
+- Прежний /community/ перенаправляет на главную с сохранением якоря.
 
 Установка уже используемых зависимостей: npm ci.
 Локальный запуск: npm run dev. Сборка: npm run build, результат — _site.
-Для публикации в подпапке используется SITE_PATH_PREFIX=/goofice/.
+Workflow берёт SITE_PATH_PREFIX из текущего адреса GitHub Pages: с собственным
+доменом это /, без него сохраняется путь проекта /goofice/.
 Сборку и визуальную проверку пользователь выполняет самостоятельно.
 
 ## Исходники
 
-Страницы: src/otmechalka/index.html (выводится в /) и src/index.html
-(выводится в /community/). Общий каркас — src/includes/layout.html.
+Страницы: src/otmechalka/index.html (выводится в /otmechalka/) и src/index.html
+(выводится в /). Общий каркас — src/includes/layout.html.
 Хэдер и условный футер подключаются через includes. Врапперы, текстовые
 колонки и спейсеры IDS задаются в HTML.
 

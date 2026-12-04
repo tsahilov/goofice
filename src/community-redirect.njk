@@ -1,0 +1,18 @@
+---
+layout: false
+permalink: /community/index.html
+eleventyExcludeFromCollections: true
+---
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="refresh" content="0;url={{ '/' | url }}">
+  <title>Сообщество — Вторник в Сбере</title>
+</head>
+<body>
+  <a href="{{ '/' | url }}">Перейти на главную</a>
+  <script>location.replace({{ '/' | url | dump | safe }} + location.search + location.hash);</script>
+</body>
+</html>

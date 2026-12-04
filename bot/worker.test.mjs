@@ -194,7 +194,7 @@ test('Moscow calendar crosses midnight and year; manual summary signs OAuth and 
   assert.match(delivery.params.text, /<b>вс, послезавтра \(-\)<\/b>\n\n<b>пн, 4 января \(-\)<\/b>/);
   assert.doesNotMatch(delivery.params.text, /removed/);
   assert.equal(delivery.params.parse_mode, 'HTML');
-  assert.ok(delivery.params.text.endsWith('Отмечайтесь, в какой день удобно пойти: <a href="https://alantsahilov.ru/goofice/">https://alantsahilov.ru/goofice/</a>'));
+  assert.ok(delivery.params.text.endsWith('Отмечайтесь, в какой день удобно пойти: <a href="https://covtorking.ru/otmechalka/">https://covtorking.ru/otmechalka/</a>'));
   assert.equal(delivery.params.reply_markup.inline_keyboard[0][0].text, 'Обновить сводку');
   assert.equal(f.kv.has('subscriber:100'), false);
 });

@@ -14,9 +14,15 @@ concurrency:
 jobs:
   build:
     if: github.repository == 'tsahilov/goofice' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      pages: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Read current Pages address
+        id: pages
+        uses: actions/configure-pages@v5
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -24,7 +30,7 @@ jobs:
       - run: npm ci
       - run: npm run build
         env:
-          SITE_PATH_PREFIX: /goofice/
+          SITE_PATH_PREFIX: ${{ steps.pages.outputs.base_path }}/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site

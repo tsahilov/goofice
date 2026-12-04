@@ -2,9 +2,9 @@
   <div class="ids__space S" aria-hidden="true"></div>
   <div class="ids__wrapper site-nav-wrapper">
     <nav class="site-nav ids" aria-label="Основная навигация">
-      <a href="{{ '/community/' | url }}" {% if page.url=='/community/' %} aria-current="page" {% endif
+      <a href="{{ '/' | url }}" {% if page.url=='/' %} aria-current="page" {% endif
         %}>Сообщество</a>
-      <a href="{{ '/' | url }}" {% if page.url=='/' %} aria-current="page" {% endif %}>Отмечалка</a>
+      <a href="{{ '/otmechalka/' | url }}" {% if page.url=='/otmechalka/' %} aria-current="page" {% endif %}>Отмечалка</a>
       <a class="site-nav-chat" href="https://t.me/goofficewow" aria-label="Телеграм-чатик"><span class="site-nav-chat-full">Телеграм-чатик</span><span class="site-nav-chat-short">тг</span></a>
     </nav>
   </div>

@@ -1,4 +1,4 @@
-const SITE = 'https://alantsahilov.ru/goofice/';
+const SITE = 'https://covtorking.ru/otmechalka/';
 const PROJECT = 'gooffice-5f6c0';
 const OAUTH = 'https://oauth2.googleapis.com/token';
 const CRON = '0 17 * * *';
