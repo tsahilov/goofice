@@ -262,6 +262,11 @@ export function createWorker({ request = (url, options) => fetch(url, options), 
   }
 
   // Common read/write transport. Commit preconditions protect concurrent updates.
+  /**
+   * @param {any} env
+   * @param {string} path
+   * @param {{ method?: string, body?: object, missing?: boolean }} [options]
+   */
   async function firestoreRequest(env, path, { method = 'GET', body, missing = false } = {}) {
     if (env.FIREBASE_PROJECT_ID !== PROJECT) throw new Error('Invalid Firebase project');
     let token = await accessToken(env);
