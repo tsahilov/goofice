@@ -47,7 +47,7 @@
   }
 
   const summaryButtons = id => ({ inline_keyboard: [[
-    { text: 'Актуализировать сводку', callback_data: REFRESH },
+    { text: 'Обновить сводку', callback_data: REFRESH },
     { text: 'Отметиться', ...(Number(id) > 0 ? { callback_data: 'att:open' } : { url: BOT_LINK }) },
   ]] });
   const MOSCOW = 'Europe/Moscow';
@@ -77,10 +77,8 @@
   }
 
   export function weekDates(now) {
-    const today = Date.parse(moscowToday(now) + 'T00:00:00Z');
-    const weekday = (new Date(today).getUTCDay() + 6) % 7;
-    const monday = today - weekday * 86400000;
-    return Array.from({ length: 14 }, (_, i) => new Date(monday + i * 86400000).toISOString().slice(0, 10));
+    const start = Date.parse(moscowToday(now) + 'T00:00:00Z');
+    return Array.from({ length: 7 }, (_, i) => new Date(start + (i + 1) * 86400000).toISOString().slice(0, 10));
   }
 
   function b64url(bytes) {
@@ -130,7 +128,7 @@
   const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   const escapeHtml = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
-  export function formatSummary(days, today) {
+  export function formatSummary(days, today, note = '') {
     const heading = 'Дизайнеры планируют походы в офис';
     const tail = '\n\nНовый крутой лендос про наше комьюнити — ';
     const clean = name => name.replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, ' ').trim();
@@ -151,7 +149,7 @@
       const site = html ? `<a href="${COMMUNITY_SITE}">${COMMUNITY_SITE}</a>` : COMMUNITY_SITE;
       return bold(heading) + '\n\n' + blocks.map(({ title, names }) =>
         bold(title) + (names.length ? '\n' + names.map(name => encode(short(name, max))).join(', ') : '')
-      ).join('\n\n') + encode(tail) + site;
+      ).join('\n\n') + encode(tail) + site + encode(note);
     };
     // Telegram counts the text after parsing HTML. Shorten names only if needed.
     for (const max of [Infinity, 24, 20, 16, 12, 8]) {
@@ -246,6 +244,10 @@
         const confirmed = body?.ok === false && Number.isInteger(body.error_code);
         const details = telegramDetails(status, confirmed ? code : undefined);
         if (confirmed && code === 400 && method === 'editMessageText' && /^Bad Request: message is not modified\b/i.test(body?.description ?? '')) return;
+        if (confirmed && code === 400 && method === 'editMessageText' &&
+            /message to edit not found|message can(?:not|'t) be edited|message_id_invalid/i.test(body?.description ?? '')) {
+          throw new TelegramError('message missing', 0, { reason: 'telegram_message_unavailable', httpStatus: 400 });
+        }
         if (confirmed && code === 429) {
           const seconds = body.parameters?.retry_after;
           const delay = Number.isSafeInteger(seconds) && seconds > 0 ? seconds * 1000 : 30000;
@@ -261,6 +263,46 @@
         }
         throw new TelegramError('unknown outcome', 0, details);
       }
+    }
+
+    // One editable summary per chat. KV stores only the Telegram message ID.
+    const summaryMessages = new Map();
+    const validMessageId = value => Number.isSafeInteger(Number(value)) && Number(value) > 0;
+    async function summaryTarget(env, id, preferred) {
+      if (summaryMessages.has(id)) return summaryMessages.get(id);
+      const stored = await kvCall(env.SUBSCRIBERS, 'get', 'summary-message:' + id);
+      if (validMessageId(stored)) {
+        summaryMessages.set(id, Number(stored));
+        return Number(stored);
+      }
+      return validMessageId(preferred) ? Number(preferred) : null;
+    }
+    async function rememberSummary(env, id, messageId) {
+      if (!validMessageId(messageId) || summaryMessages.get(id) === Number(messageId)) return;
+      summaryMessages.set(id, Number(messageId));
+      try { await kvCall(env.SUBSCRIBERS, 'put', 'summary-message:' + id, String(messageId)); }
+      catch (error) { report('summary-anchor-write-failed', error); }
+    }
+    async function publishSummary(env, id, params, preferred, retryBudget) {
+      let messageId = await summaryTarget(env, id, preferred);
+      if (messageId) {
+        try {
+          await telegram(env, 'editMessageText', { chat_id: id, message_id: messageId, ...params }, retryBudget);
+          await rememberSummary(env, id, messageId);
+          return messageId;
+        } catch (error) {
+          // Never send a duplicate after a timeout, rate limit, or an ambiguous edit.
+          if (error.kind !== 'message missing') throw error;
+          summaryMessages.delete(id);
+        }
+      }
+      const sent = await telegram(env, 'sendMessage', { chat_id: id, ...params }, retryBudget);
+      if (validMessageId(sent?.message_id)) {
+        await rememberSummary(env, id, sent.message_id);
+        return sent.message_id;
+      }
+      report('summary-anchor-missing', new Error('Missing message ID'));
+      return null;
     }
 
     // Common read/write transport. Commit preconditions protect concurrent updates.
@@ -335,8 +377,8 @@
       return found;
     }
 
-    // Each keyboard is valid for one session version. Old keyboards cannot write.
-    async function attendanceView(env, id, mode = 'open') {
+    // The text always stays a summary; only the contextual keyboard changes.
+    async function attendanceView(env, id, mode = 'open', notice = '') {
       for (let attempt = 0; attempt < 3; attempt++) {
         const previous = await readUser(env, id);
         const old = previous ? dataFor(previous.fields) : {};
@@ -346,7 +388,11 @@
         let text, rows;
         const member = registry.profiles[old.memberId];
         const heading = 'Отмечается: ' + (member?.name ?? 'имя пока не выбрано');
-        if (mode === 'pick' || !member) {
+        if (mode === 'name') {
+          next = { ...next, stage: 'name', menuMessageId: old.menuMessageId ?? 0 };
+          text = heading + '\n\n' + (notice ? notice + '\n' : '') + 'Напиши своё имя одним сообщением.';
+          rows = [[button(token, 'Назад к списку', 'change')]];
+        } else if (mode === 'pick' || !member) {
           const choices = [...registry.order].reverse();
           next.choices = choices;
           text = heading + '\n\nВыбери своё имя или добавь себя.';
@@ -356,7 +402,7 @@
           const dates = attendanceDates(new Date(now()));
           const marks = await marksForAttendance(env, dates, member.id);
           next = { memberId: member.id, token, stage: 'calendar', dates };
-          text = heading + '\n\nВыбери дни похода в офис. Повторное нажатие снимает отметку.\nВремя — московское.';
+          text = heading + '\n\nВыбери дни похода в офис. Повторное нажатие снимает отметку.';
           rows = chunkRows(dates.map((date, index) => {
             const label = LABEL.format(new Date(date + 'T00:00:00Z'));
             const marked = marks.has(documentName('/days/' + date + '/marks/' + member.id));
@@ -364,9 +410,12 @@
           }), 2);
           rows.push([button(token, 'Сменить имя', 'change')]);
         }
+        const textSummary = await summary(env, '\n\n' + text);
         try {
           await commit(env, [userWrite(id, next, previous)]);
-          return { text, reply_markup: { inline_keyboard: rows } };
+          return { ...paramsFor(textSummary, id), reply_markup: {
+            inline_keyboard: [...rows, ...summaryButtons(id).inline_keyboard],
+          } };
         } catch (error) {
           if (!(error instanceof WriteConflict) || attempt === 2) throw error;
         }
@@ -374,17 +423,17 @@
     }
 
     async function updateAttendanceMessage(env, id, messageId, params) {
-      try { await telegram(env, 'editMessageText', { chat_id: id, message_id: messageId, ...params }); }
+      try { await publishSummary(env, id, params, messageId); }
       catch (error) {
         report('attendance-screen-update-failed', error);
-        throw new AttendanceError('Изменение обработано, но экран не обновился. Отправь /mark.');
+        throw new AttendanceError('Изменение обработано, но сводка не обновилась. Нажми «Обновить сводку».');
       }
     }
 
-    async function showAttendance(env, id, messageId, mode = 'open') {
-      const params = enabled(env) ? await attendanceView(env, id, mode) : fallback();
-      if (messageId) await updateAttendanceMessage(env, id, messageId, params);
-      else await telegram(env, 'sendMessage', { chat_id: id, ...params });
+    async function showAttendance(env, id, messageId, mode = 'open', notice = '') {
+      const params = enabled(env) ? await attendanceView(env, id, mode, notice)
+        : paramsFor(await summary(env, '\n\n' + fallback().text), id);
+      await updateAttendanceMessage(env, id, messageId, params);
     }
 
     function newProfile(registry, rawName) {
@@ -431,13 +480,12 @@
       try { registration = profileRegistration(doc, registry, newProfile(registry, message.text)); }
       catch (error) {
         if (!(error instanceof AttendanceError)) throw error;
-        await telegram(env, 'sendMessage', { chat_id: id, text: error.message,
-          reply_markup: { inline_keyboard: [[button(state.token, 'Выбрать из списка', 'change')]] } });
+        await showAttendance(env, id, state.menuMessageId || null, 'name', error.message);
         return;
       }
       const next = { memberId: registration.memberId, token: freshToken(), stage: 'bound' };
       await commit(env, [...registration.writes, userWrite(id, next, previous)]);
-      // Keep the summary intact; replace only the separate attendance prompt.
+      // Refresh the same summary and show the new participant's date buttons.
       await showAttendance(env, id, state.menuMessageId || null);
     }
 
@@ -450,8 +498,8 @@
       const answer = text => telegram(env, 'answerCallbackQuery', { callback_query_id: update.id, text })
         .catch(error => report('callback-answer-failed', error));
       const work = async () => {
-        if (!enabled(env)) { await telegram(env, 'sendMessage', { chat_id: id, ...fallback() }); return 'Открой сайт по кнопке.'; }
-        if (update.data === 'att:open') { await showAttendance(env, id, null, 'open'); return 'Готово.'; }
+        if (!enabled(env)) { await showAttendance(env, id, messageId); return 'Открой сайт по ссылке.'; }
+        if (update.data === 'att:open') { await showAttendance(env, id, messageId, 'pick'); return 'Готово.'; }
         const match = /^att:([0-9a-f]{16}):(pick:\d{1,2}|set:\d{1,2}:[01]|add|confirm|change|refresh|today)$/.exec(update.data);
         if (!match) return 'Кнопка недоступна.';
         const previous = await readUser(env, id);
@@ -476,8 +524,7 @@
           next = { memberId: chosen, token, stage: 'bound' };
         } else if (action === 'add' && state.stage === 'pick') {
           next = { memberId: state.memberId ?? '', token, stage: 'name', menuMessageId: messageId };
-          params = { text: 'Отмечается: ' + (registry.profiles[state.memberId]?.name ?? 'имя пока не выбрано') + '\n\nНапиши своё имя одним сообщением. Оно появится и на сайте.',
-            reply_markup: { inline_keyboard: [[button(token, 'Назад к списку', 'change')]] } };
+          params = 'name';
         } else if (action === 'confirm' && ['confirm', 'confirmNew'].includes(state.stage)) {
           // Accept buttons sent by the previous deployed version without emitting new confirmations.
           const registration = state.stage === 'confirmNew'
@@ -517,8 +564,7 @@
         // Claiming the keyboard and changing the mark/registry is one atomic commit.
         writes.push(userWrite(id, next, previous));
         await commit(env, writes);
-        if (params) await updateAttendanceMessage(env, id, messageId, params);
-        else await showAttendance(env, id, messageId);
+        await showAttendance(env, id, messageId, params === 'name' ? 'name' : 'open');
         return 'Сохранено.';
       };
       let timer;
@@ -527,8 +573,7 @@
         const text = error instanceof AttendanceError ? error.message :
           error instanceof WriteConflict ? 'Календарь изменился. Отправь /mark и повтори действие.' :
           'Не удалось подтвердить результат. Отправь /mark: бот перечитает сохранённые отметки.';
-        await telegram(env, 'sendMessage', { chat_id: id, text }).catch(cause => report('attendance-error-send-failed', cause));
-        return 'Открой /mark, чтобы проверить результат.';
+        return text;
       });
       try {
         await answer(await Promise.race([operation, new Promise(resolve => {
@@ -538,7 +583,7 @@
       } finally { clearTimeout(timer); }
     }
 
-    async function summary(env) {
+    async function summary(env, note = '') {
       if (env.FIREBASE_PROJECT_ID !== PROJECT) throw new Error('Invalid Firebase project');
       const dates = weekDates(new Date(now()));
       const root = `projects/${PROJECT}/databases/(default)/documents`;
@@ -555,7 +600,7 @@
         return [id, fields.name.stringValue];
       }));
       if (names.size > 20) throw new Error('Registry exceeds 20 profiles');
-      if (!names.size) return formatSummary(dates.map(date => ({ date, names: [] })), moscowToday(new Date(now())));
+      if (!names.size) return formatSummary(dates.map(date => ({ date, names: [] })), moscowToday(new Date(now())), note);
       const days = [];
       // Keep no more than four Firestore requests open at once.
       for (let i = 0; i < dates.length; i += 4) {
@@ -590,7 +635,7 @@
         }));
         days.push(...chunk);
       }
-      return formatSummary(days, moscowToday(new Date(now())));
+      return formatSummary(days, moscowToday(new Date(now())), note);
     }
 
     const paramsFor = (text, id) => ({ text, parse_mode: 'HTML', reply_markup: summaryButtons(id), link_preview_options: { is_disabled: true } });
@@ -614,7 +659,7 @@
     }
 
     async function summaryMessage(env, id) {
-      try { return { chat_id: id, ...paramsFor(await summary(env), id) }; }
+      try { return { chat_id: id, ...paramsFor(await summary(env), id), _summary: true }; }
       catch (error) {
         report('summary-read-failed', error);
         if (error instanceof TemporaryReadError) throw error;
@@ -627,10 +672,7 @@
       if (group && ['start', 'stop'].includes(action) && !await canManageGroup(command, env)) {
         return { chat_id: id, text: 'Включать и выключать сводку для чата может только его администратор.' };
       }
-      if (action === 'mark' || action === 'name') {
-        return { chat_id: id, text: 'Отмечайся в личном чате бота.',
-          reply_markup: { inline_keyboard: [[{ text: 'Отметиться', url: BOT_LINK }]] } };
-      }
+      if (action === 'mark' || action === 'name') return summaryMessage(env, id);
       if (action === 'start') {
         if (!alreadyApplied && await kvCall(env.SUBSCRIBERS, 'get', subscriberKey(id)) === null) {
           await kvCall(env.SUBSCRIBERS, 'put', subscriberKey(id), '1');
@@ -655,7 +697,11 @@
       let state = 'sent';
       let failure;
       let notBefore = 0;
-      try { await telegram(env, 'sendMessage', params, budget); }
+      try {
+        const { _summary, ...messageParams } = params;
+        if (_summary) await publishSummary(env, String(params.chat_id), messageParams, undefined, budget);
+        else await telegram(env, 'sendMessage', messageParams, budget);
+      }
       catch (error) {
         failure = error;
         report(failureEvent, error);
@@ -707,8 +753,16 @@
       refreshing.add(key);
       const work = (async () => {
         try {
-          const text = await summary(env);
-          await telegram(env, 'editMessageText', { chat_id: id, message_id: messageId, ...paramsFor(text, id) });
+          const menuOpen = Number(id) > 0 && enabled(env) &&
+            update.message.reply_markup?.inline_keyboard?.some(row =>
+              row.some(item => /^att:[0-9a-f]{16}:/.test(item.callback_data ?? '')));
+          if (menuOpen) {
+            const user = await readUser(env, id);
+            const stage = user ? dataFor(user.fields).stage : '';
+            await showAttendance(env, id, messageId, stage === 'pick' ? 'pick' : stage === 'name' ? 'name' : 'open');
+          } else {
+            await publishSummary(env, id, paramsFor(await summary(env), id), messageId);
+          }
           return 'Сводка актуальна.';
         } catch (error) {
           report('callback-refresh-failed', error);
@@ -741,7 +795,7 @@
           if (retryAt(state) > now()) throw new TelegramError('rate limited');
           text ??= await summary(env);
           try {
-            const { failure } = await deliver(env, keys[i], { chat_id: ids[i], ...paramsFor(text, ids[i]) }, 30000, 'daily-send-not-confirmed');
+            const { failure } = await deliver(env, keys[i], { chat_id: ids[i], ...paramsFor(text, ids[i]), _summary: true }, 30000, 'daily-send-not-confirmed');
             if (failure?.kind === 'rate limited') throw failure;
             if (failure?.kind === 'blocked') await kvCall(kv, 'delete', subscriberKey(ids[i]));
             else if (failure) failed++;
@@ -788,10 +842,12 @@
           if (attendanceCommand || nameInput) {
             // Firestore, not eventually-consistent KV, guards attendance mutations.
             try {
-              if (attendanceCommand) {
-                if (command.action === 'start') await telegram(env, 'sendMessage', await summaryMessage(env, command.id));
-                await showAttendance(env, command.id, null, command.action === 'name' ? 'pick' : 'open');
+            if (attendanceCommand) {
+              if (command.action === 'start' && await kvCall(env.SUBSCRIBERS, 'get', subscriberKey(command.id)) === null) {
+                await kvCall(env.SUBSCRIBERS, 'put', subscriberKey(command.id), '1');
               }
+              await showAttendance(env, command.id, null, 'pick');
+            }
               else await addNameInput(env, message);
             } catch (error) {
               report('attendance-command-failed', error);

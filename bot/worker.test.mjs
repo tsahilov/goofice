@@ -69,7 +69,7 @@ function fixture({ profiles = { a: 'Аня', b: 'Борис', c: 'Саша' }, t
       const method = target.pathname.split('/').at(-1);
       const params = JSON.parse(init.body);
       calls.telegram.push({ method, params });
-      return await telegram?.(method, params) ?? Response.json({ ok: true, result: {} });
+      return await telegram?.(method, params) ?? Response.json({ ok: true, result: { message_id: params.message_id ?? 42 } });
     }
     assert.equal(target.hostname, 'firestore.googleapis.com');
     assert.equal(init.headers.Authorization, 'Bearer mock-google-token');
@@ -177,8 +177,8 @@ test('daily delivery includes subscribed groups and private chats, with existing
 });
 
 test('Moscow calendar crosses midnight and year; manual summary signs OAuth and preserves timestamp and ID order', async () => {
-  assert.deepEqual(weekDates(new Date('2026-12-31T20:59:59Z')).slice(0, 2), ['2026-12-28', '2026-12-29']);
-  assert.deepEqual(weekDates(new Date('2028-02-28T21:00:00Z')).slice(0, 2), ['2028-02-28', '2028-02-29']);
+  assert.deepEqual(weekDates(new Date('2026-12-31T20:59:59Z')).slice(0, 2), ['2027-01-01', '2027-01-02']);
+  assert.deepEqual(weekDates(new Date('2028-02-28T21:00:00Z')).slice(0, 2), ['2028-03-01', '2028-03-02']);
   const f = fixture({ firestore: (date, mark) => date === '2027-01-02' ? Response.json([
     mark('c', stamp + '000000002Z'), mark('b', stamp + '000000001Z'),
     mark('removed', stamp + '000000000Z'), mark('a', stamp + '000000001Z'),
@@ -195,7 +195,7 @@ test('Moscow calendar crosses midnight and year; manual summary signs OAuth and 
   assert.doesNotMatch(delivery.params.text, /removed/);
   assert.equal(delivery.params.parse_mode, 'HTML');
   assert.ok(delivery.params.text.endsWith('Новый крутой лендос про наше комьюнити — <a href="https://covtorking.ru/">https://covtorking.ru/</a>'));
-  assert.equal(delivery.params.reply_markup.inline_keyboard[0][0].text, 'Актуализировать сводку');
+  assert.equal(delivery.params.reply_markup.inline_keyboard[0][0].text, 'Обновить сводку');
   assert.equal(delivery.params.reply_markup.inline_keyboard[0][1].callback_data, 'att:open');
   assert.equal(f.kv.has('subscriber:100'), false);
 });
@@ -203,18 +203,18 @@ test('Moscow calendar crosses midnight and year; manual summary signs OAuth and 
 test('empty summary and max-size roster stay within Telegram limit', async () => {
   const f = fixture({ profiles: {} });
   await f.send(command('/summary'));
-  assert.equal(f.calls.telegram[0].params.text.match(/ \(-\)<\/b>/g)?.length, 14);
+  assert.equal(f.calls.telegram[0].params.text.match(/ \(-\)<\/b>/g)?.length, 7);
   assert.equal(f.calls.dates.length, 0);
   const names = Array.from({ length: 20 }, (_, i) => 'Я'.repeat(22) + String(i + 10));
   const dates = weekDates(new Date(clock));
   const text = formatSummary(dates.map(date => ({ date, names })));
   assert.ok(text.length <= 4096);
-  assert.equal(text.match(/ \(20\)<\/b>/g)?.length, 14);
+  assert.equal(text.match(/ \(20\)<\/b>/g)?.length, 7);
   assert.ok(formatSummary(dates.map(date => ({ date, names: names.map(n => n + '🌟'.repeat(30)) }))).length <= 4096);
   const full = fixture({ profiles: Object.fromEntries(names.map((name, i) => ['p' + i, name])),
     firestore: (date, mark) => mark && Response.json(names.map((_, i) => mark('p' + i, stamp + '123456Z'))) });
   await full.send(command('/summary'));
-  assert.equal(full.calls.telegram[0].params.text.match(/ \(20\)<\/b>/g)?.length, 14);
+  assert.equal(full.calls.telegram[0].params.text.match(/ \(20\)<\/b>/g)?.length, 7);
 });
 
 test('all 0–20 counts, bold day headings, and escaped name text', () => {
@@ -223,7 +223,7 @@ test('all 0–20 counts, bold day headings, and escaped name text', () => {
     const names = Array.from({ length: count }, () => 'Анна & <b>_Имя_</b>');
     const text = formatSummary(dates.map((date, i) => ({ date, names: i === 0 ? names : [] })));
     const first = text.split('\n\n')[1];
-    assert.equal(first.split('\n')[0], `<b>пн, 28 декабря (${count || '-'})</b>`);
+    assert.equal(first.split('\n')[0], `<b>сб, 2 января (${count || '-'})</b>`);
     assert.equal(first.split('\n').length, count ? 2 : 1);
     if (count) assert.equal(first.split('\n')[1].split(', ').length, count);
     assert.doesNotMatch(text, /<b>_Имя_/);
@@ -232,7 +232,7 @@ test('all 0–20 counts, bold day headings, and escaped name text', () => {
   const special = formatSummary(dates.map(date => ({ date, names: Array(20).fill('&<>'.repeat(8)) })));
   const parsed = special.replace(/<\/?b>|<a href="[^"]+">|<\/a>/g, '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
   assert.ok(parsed.length <= 4096);
-  assert.equal(parsed.match(/ \(20\)\n/g)?.length, 14);
+  assert.equal(parsed.match(/ \(20\)\n/g)?.length, 7);
 });
 
 test('refresh re-reads data and edits the original message; not-modified is harmless', async () => {
@@ -338,8 +338,8 @@ test('REST empty arrays, readTime-only and done frames are empty; error frames r
   for (const rows of [[], [{ readTime: '2027-01-01T01:00:00Z' }], [{ done: true }]]) {
     const f = fixture({ firestore(date) { if (date !== 'registry') return Response.json(rows); } });
     assert.equal((await f.send(command('/summary'))).status, 200);
-    assert.equal(f.calls.telegram[0].params.text.match(/ \(-\)<\/b>/g)?.length, 14);
-    assert.equal(f.calls.dates.length, 14);
+    assert.equal(f.calls.telegram[0].params.text.match(/ \(-\)<\/b>/g)?.length, 7);
+    assert.equal(f.calls.dates.length, 7);
   }
   const f = fixture({ firestore(date) {
     if (date !== 'registry') return Response.json([{ readTime: '2027-01-01T01:00:00Z' }, { error: { code: 14 } }]);
@@ -355,7 +355,7 @@ test('duplicate update_id does not send a second start, summary or callback resp
   const summary = { ...command('/summary'), update_id: 501 };
   const button = { ...callback(), update_id: 502 };
   for (const update of [start, start, summary, summary, button, button]) assert.equal((await f.send(update)).status, 200);
-  assert.deepEqual(f.calls.telegram.map(x => x.method), ['sendMessage', 'sendMessage', 'editMessageText', 'answerCallbackQuery']);
+  assert.deepEqual(f.calls.telegram.map(x => x.method), ['sendMessage', 'editMessageText', 'editMessageText', 'answerCallbackQuery']);
   assert.equal(f.kv.get('update:500'), 'sent');
   assert.equal(f.kv.get('update:501'), 'sent');
   assert.equal(f.kv.get('update:502'), 'done');
@@ -496,7 +496,7 @@ test('start logs safe Telegram API codes, including exhausted 429 and non-JSON H
     assert.deepEqual(f.calls.diagnostics, [{
       event: 'webhook-send-not-confirmed', reason, httpStatus: status, telegramCode: status,
     }]);
-    assert.equal(f.calls.dates.length, 0);
+    assert.equal(f.calls.dates.length, 7);
   }
   for (const [status, reason] of [[502, 'telegram_5xx'], [200, 'telegram_invalid_response']]) {
     const f = fixture({ telegram: () => new Response(sensitive, { status }) });
@@ -547,4 +547,31 @@ test('Telegram error and final KV write failure are both logged without leaking 
     { event: 'delivery-state-write-retrying', reason: 'kv_error', operation: 'put' },
     { event: 'webhook-action-failed', reason: 'kv_error', operation: 'put' },
   ]);
+});
+
+test('commands and daily refresh edit one remembered summary without resending', async () => {
+  const f = fixture();
+  await f.send(command('/summary'));
+  assert.equal(f.kv.get('summary-message:100'), '42');
+  await f.send(command('/summary'));
+  f.kv.set('subscriber:100', '1');
+  await f.worker.scheduled(cron, f.env);
+  await f.worker.scheduled(cron, f.env);
+  assert.equal(f.calls.telegram.filter(call => call.method === 'sendMessage').length, 1);
+  const edits = f.calls.telegram.filter(call => call.method === 'editMessageText');
+  assert.equal(edits.length, 2);
+  assert.ok(edits.every(call => call.params.message_id === 42));
+  assert.ok(edits.every(call => call.params.reply_markup.inline_keyboard.at(-1)[0].text === 'Обновить сводку'));
+});
+
+test('a deleted summary is replaced; ambiguous edit failures never create duplicates', async () => {
+  for (const deleted of [true, false]) {
+    const f = fixture({ telegram(method) {
+      if (method === 'editMessageText') return Response.json({ ok: false, error_code: deleted ? 400 : 503,
+        description: deleted ? 'Bad Request: message to edit not found' : 'Unavailable' }, { status: deleted ? 400 : 503 });
+    } });
+    await f.send(command('/summary'));
+    await f.send(command('/summary'));
+    assert.equal(f.calls.telegram.filter(call => call.method === 'sendMessage').length, deleted ? 2 : 1);
+  }
 });
